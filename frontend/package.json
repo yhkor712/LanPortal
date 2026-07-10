@@ -1,6 +1,6 @@
 {
   "name": "lanportal-desktop",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "LanPortal desktop client — floating orb for LAN transfer",
   "author": "LanPortal",
