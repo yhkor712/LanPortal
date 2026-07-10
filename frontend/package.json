@@ -1,0 +1,85 @@
+{
+  "name": "lanportal-desktop",
+  "version": "0.2.3",
+  "private": true,
+  "description": "LanPortal desktop client — edge capsule for LAN transfer",
+  "author": "LanPortal",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "dev:safe": "npm run build && set LANPORTAL_LOAD_BUILT=1&& electron .",
+    "build": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "electron .",
+    "pack": "npm run build && electron-builder --win",
+    "pack:portable": "npm run build && electron-builder --win portable",
+    "pack:dir": "npm run build && electron-builder --win dir"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "uuid": "^11.1.0",
+    "ws": "^8.18.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@types/uuid": "^10.0.0",
+    "@types/ws": "^8.18.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.6"
+  },
+  "build": {
+    "appId": "com.lanportal.desktop",
+    "productName": "LanPortal",
+    "copyright": "Copyright © 2026 LanPortal",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/ws/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LanPortal",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "LanPortal-Portable-${version}.exe"
+    },
+    "artifactName": "LanPortal-Setup-${version}.${ext}"
+  }
+}

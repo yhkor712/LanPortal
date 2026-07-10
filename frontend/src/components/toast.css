@@ -1,0 +1,76 @@
+.toast {
+  position: relative;
+  width: min(260px, 100%);
+  background: rgba(16, 20, 26, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 10px 12px;
+  z-index: 20;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  animation: toast-in 180ms ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.panel .toast {
+  width: auto;
+  margin: 0 12px 8px;
+  animation: none;
+}
+
+.toast-file {
+  border-color: rgba(232, 163, 23, 0.35);
+}
+
+.toast-chat {
+  border-color: rgba(61, 214, 198, 0.28);
+}
+
+.toast-text {
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  margin-bottom: 6px;
+  line-height: 1.4;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.toast-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.toast-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toast-actions button {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+.toast-drag {
+  background: linear-gradient(165deg, #ffe08a 0%, #e8a317 100%);
+  color: #1a1205;
+  font-weight: 600;
+  cursor: grab;
+}
+
+.toast-drag:active {
+  cursor: grabbing;
+}

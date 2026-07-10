@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dist-electron/
+*.log
+.DS_Store
+*.exe
+lanportal-server
+lanportal-server.exe
+.vite/
+out/
+release/
+frontend/release/
+*.local
+downloader/.venv/
+downloader/__pycache__/
+**/__pycache__/
+*.pyc

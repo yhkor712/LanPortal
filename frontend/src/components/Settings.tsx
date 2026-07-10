@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react'
+import type { AppConfig } from '../state/store'
+import './settings.css'
+
+type Props = {
+  config: Partial<AppConfig>
+  onSave: (patch: Partial<AppConfig>) => Promise<void>
+  onReconnect: () => void
+}
+
+export default function Settings({ config, onSave, onReconnect }: Props) {
+  const [displayName, setDisplayName] = useState(config.displayName || '')
+  const [manualHost, setManualHost] = useState(config.manualHost || '')
+  const [manualPort, setManualPort] = useState(String(config.manualPort || 8787))
+  const [receivePolicy, setReceivePolicy] = useState<'confirm' | 'silent'>(config.receivePolicy || 'confirm')
+  const [saveDir, setSaveDir] = useState(config.saveDir || '')
+  const [openAtLogin, setOpenAtLogin] = useState(!!config.openAtLogin)
+  const [updateBaseUrl, setUpdateBaseUrl] = useState(config.updateBaseUrl || 'http://127.0.0.1:8090')
+  const [saving, setSaving] = useState(false)
+  const [version, setVersion] = useState('')
+  const [updateMsg, setUpdateMsg] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const [downloadPercent, setDownloadPercent] = useState(0)
+  const [setupUrl, setSetupUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    void window.lanportal.getVersion().then(setVersion)
+  }, [])
+
+  useEffect(() => {
+    return window.lanportal.onEvent((raw) => {
+      const evt = raw as Record<string, unknown>
+      if (evt.type === 'update_progress') {
+        setDownloadPercent(Number(evt.percent) || 0)
+      }
+    })
+  }, [])
+
+  return (
+    <div className="settings">
+      <label>
+        显示名称
+        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+      </label>
+      <label>
+        手动服务器 IP（可选，优先于 UDP 发现）
+        <input value={manualHost} onChange={(e) => setManualHost(e.target.value)} placeholder="例如 192.168.1.10" />
+      </label>
+      <label>
+        端口
+        <input value={manualPort} onChange={(e) => setManualPort(e.target.value)} />
+      </label>
+      <label>
+        文件保存文件夹
+        <div className="save-dir-row">
+          <input value={saveDir} onChange={(e) => setSaveDir(e.target.value)} placeholder="默认：AppData/LanPortal/received" />
+          <button
+            type="button"
+            className="ghost"
+            onClick={async () => {
+              const picked = await window.lanportal.pickSaveDir()
+              if (picked) setSaveDir(picked)
+            }}
+          >
+            浏览
+          </button>
+        </div>
+      </label>
+      <label>
+        接收文件方式
+        <select value={receivePolicy} onChange={(e) => setReceivePolicy(e.target.value as 'confirm' | 'silent')}>
+          <option value="confirm">需要确认后再下载</option>
+          <option value="silent">直接下载（静默接收）</option>
+        </select>
+      </label>
+      <div className="row">
+        <button type="button" className="ghost" onClick={() => void window.lanportal.resetBallPosition()}>
+          找回悬浮条
+        </button>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={openAtLogin} onChange={(e) => setOpenAtLogin(e.target.checked)} />
+        开机自启
+      </label>
+
+      <div className="update-block">
+        <div className="update-title">版本与更新</div>
+        <p className="update-version">当前版本 {version || '—'}</p>
+        <label>
+          更新服务地址
+          <input
+            value={updateBaseUrl}
+            onChange={(e) => setUpdateBaseUrl(e.target.value)}
+            placeholder="http://192.168.1.10:8090"
+          />
+        </label>
+        <div className="row">
+          <button
+            type="button"
+            className="ghost"
+            disabled={checking || downloading}
+            onClick={async () => {
+              setChecking(true)
+              setUpdateMsg('')
+              setSetupUrl(null)
+              setDownloadPercent(0)
+              try {
+                const result = await window.lanportal.checkForUpdates(
+                  updateBaseUrl.trim() || 'http://127.0.0.1:8090',
+                )
+                if (!result.ok) {
+                  setUpdateMsg(`检查失败：${result.error || '未知错误'}`)
+                  return
+                }
+                if (result.updateAvailable) {
+                  setUpdateMsg(
+                    `发现新版本 ${result.latestVersion}${result.notes ? `：${result.notes}` : ''}`,
+                  )
+                  setSetupUrl(result.setupUrl || null)
+                  if (!result.setupUrl) {
+                    setUpdateMsg((m) => `${m}\n远端未提供安装包地址`)
+                  }
+                } else {
+                  setUpdateMsg(`已是最新（${result.currentVersion}）`)
+                }
+              } finally {
+                setChecking(false)
+              }
+            }}
+          >
+            {checking ? '检查中…' : '检查更新'}
+          </button>
+          {setupUrl ? (
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={async () => {
+                setDownloading(true)
+                setDownloadPercent(0)
+                setUpdateMsg('正在下载安装包…')
+                try {
+                  const result = await window.lanportal.downloadUpdate(setupUrl)
+                  if (!result.ok) {
+                    setUpdateMsg(`下载失败：${result.error || '未知错误'}`)
+                    return
+                  }
+                  setUpdateMsg('下载完成，正在打开安装程序…应用即将退出')
+                } finally {
+                  setDownloading(false)
+                }
+              }}
+            >
+              {downloading ? `下载中 ${downloadPercent}%` : '立即更新'}
+            </button>
+          ) : null}
+        </div>
+        {downloading ? (
+          <div className="update-progress" aria-valuenow={downloadPercent}>
+            <div className="update-progress-bar" style={{ width: `${downloadPercent}%` }} />
+          </div>
+        ) : null}
+        {updateMsg ? <p className="update-msg">{updateMsg}</p> : null}
+      </div>
+
+      <div className="row">
+        <button
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true)
+            try {
+              await onSave({
+                displayName,
+                manualHost: manualHost.trim(),
+                manualPort: Number(manualPort) || 8787,
+                receivePolicy,
+                saveDir: saveDir.trim(),
+                openAtLogin,
+                updateBaseUrl: updateBaseUrl.trim() || 'http://127.0.0.1:8090',
+              })
+            } finally {
+              setSaving(false)
+            }
+          }}
+        >
+          保存并重连
+        </button>
+        <button className="ghost" onClick={onReconnect}>
+          仅重连
+        </button>
+      </div>
+    </div>
+  )
+}

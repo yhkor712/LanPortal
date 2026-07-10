@@ -1,0 +1,89 @@
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+}
+
+.settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings select {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.settings .check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.settings .check input {
+  width: auto;
+}
+
+.settings .save-dir-row {
+  display: flex;
+  gap: 8px;
+}
+
+.settings .save-dir-row input {
+  flex: 1;
+}
+
+.settings .save-dir-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.settings .update-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings .update-title {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings .update-version {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.settings .update-msg {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.settings .update-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.settings .update-progress-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 120ms ease;
+}

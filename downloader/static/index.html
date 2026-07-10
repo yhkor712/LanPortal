@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LanPortal 下载</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <h1 class="brand">LanPortal</h1>
+      <p class="tagline">局域网文件与文字传输。下载最新客户端与服务端。</p>
+
+      <section class="panel" id="app-panel">
+        <h2>客户端 App（Windows）</h2>
+        <p class="meta" id="app-meta">加载中…</p>
+        <div class="actions">
+          <a class="btn is-disabled" id="btn-setup" href="#">下载安装包</a>
+          <a class="btn btn-ghost is-disabled" id="btn-portable" href="#">便携版</a>
+        </div>
+        <p class="notes" id="app-notes" hidden></p>
+      </section>
+
+      <section class="panel" id="server-panel">
+        <h2>服务端 Server</h2>
+        <p class="meta" id="server-meta">加载中…</p>
+        <div class="actions" id="server-actions"></div>
+      </section>
+
+      <p class="status" id="status"></p>
+      <p class="footer">API：<code>/api/latest</code> · 发布：<code>.\scripts\release.ps1</code></p>
+    </main>
+
+    <script>
+      const SERVER_ORDER = ["windows-amd64", "darwin-arm64", "darwin-amd64", "linux-arm64"];
+
+      function setLink(el, href) {
+        if (!href) {
+          el.classList.add("is-disabled");
+          el.removeAttribute("href");
+          return;
+        }
+        el.href = href;
+        el.classList.remove("is-disabled");
+      }
+
+      function renderServerButtons(platforms) {
+        const box = document.getElementById("server-actions");
+        box.innerHTML = "";
+        const keys = SERVER_ORDER.filter((k) => platforms[k]).concat(
+          Object.keys(platforms).filter((k) => !SERVER_ORDER.includes(k))
+        );
+        if (!keys.length) {
+          box.innerHTML = '<span class="meta">暂无 Server 产物</span>';
+          return;
+        }
+        keys.forEach((key, i) => {
+          const p = platforms[key];
+          const a = document.createElement("a");
+          a.className = i === 0 ? "btn" : "btn btn-ghost";
+          a.textContent = p.label || key;
+          if (p.file) a.href = p.file;
+          else a.classList.add("is-disabled");
+          box.appendChild(a);
+        });
+      }
+
+      async function load() {
+        const status = document.getElementById("status");
+        try {
+          const res = await fetch("/api/latest");
+          if (!res.ok) throw new Error("无法读取版本信息（" + res.status + "）");
+          const data = await res.json();
+          const app = data.app || {};
+          const server = data.server || {};
+
+          document.getElementById("app-meta").textContent = app.version
+            ? "版本 " + app.version + (app.releasedAt ? " · " + app.releasedAt : "")
+            : "暂无版本信息";
+          setLink(document.getElementById("btn-setup"), app.setup);
+          setLink(document.getElementById("btn-portable"), app.portable);
+
+          const notes = document.getElementById("app-notes");
+          if (app.notes) {
+            notes.hidden = false;
+            notes.textContent = app.notes;
+          } else {
+            notes.hidden = true;
+          }
+
+          document.getElementById("server-meta").textContent = server.version
+            ? "版本 " + server.version + (server.releasedAt ? " · " + server.releasedAt : "")
+            : "暂无版本信息";
+          renderServerButtons(server.platforms || {});
+
+          status.textContent = "";
+          status.classList.remove("error");
+        } catch (e) {
+          status.textContent = e.message || String(e);
+          status.classList.add("error");
+          document.getElementById("app-meta").textContent = "—";
+          document.getElementById("server-meta").textContent = "—";
+        }
+      }
+
+      load();
+    </script>
+  </body>
+</html>
