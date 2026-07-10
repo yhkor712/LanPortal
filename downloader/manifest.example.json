@@ -1,31 +1,31 @@
 {
     "app":  {
-                "version":  "0.2.4",
-                "setup":  "app/LanPortal-Setup-0.2.4.exe",
-                "portable":  "app/LanPortal-Portable-0.2.4.exe",
+                "version":  "0.2.5",
+                "setup":  "app/LanPortal-Setup-0.2.5.exe",
+                "portable":  "app/LanPortal-Portable-0.2.5.exe",
                 "releasedAt":  "2026-07-10",
                 "notes":  "example"
             },
     "server":  {
-                   "version":  "0.2.4",
-                   "file":  "server/lanportal-server-0.2.4-windows-amd64.exe",
+                   "version":  "0.2.5",
+                   "file":  "server/lanportal-server-0.2.5-windows-amd64.exe",
                    "releasedAt":  "2026-07-10",
                    "platforms":  {
                                      "windows-amd64":  {
                                                            "label":  "Windows x64",
-                                                           "file":  "server/lanportal-server-0.2.4-windows-amd64.exe"
+                                                           "file":  "server/lanportal-server-0.2.5-windows-amd64.exe"
                                                        },
                                      "darwin-arm64":  {
                                                           "label":  "macOS Apple Silicon",
-                                                          "file":  "server/lanportal-server-0.2.4-darwin-arm64"
+                                                          "file":  "server/lanportal-server-0.2.5-darwin-arm64"
                                                       },
                                      "darwin-amd64":  {
                                                           "label":  "macOS Intel",
-                                                          "file":  "server/lanportal-server-0.2.4-darwin-amd64"
+                                                          "file":  "server/lanportal-server-0.2.5-darwin-amd64"
                                                       },
                                      "linux-arm64":  {
                                                          "label":  "Ubuntu ARM64",
-                                                         "file":  "server/lanportal-server-0.2.4-linux-arm64"
+                                                         "file":  "server/lanportal-server-0.2.5-linux-arm64"
                                                      }
                                  }
                }

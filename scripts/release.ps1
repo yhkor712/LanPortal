@@ -138,7 +138,12 @@ Pop-Location
 
 $plainWin = Join-Path $Root "release"
 New-Item -ItemType Directory -Force -Path $plainWin | Out-Null
-Copy-Item -Force (Join-Path $DestRoot $platforms["windows-amd64"].file) (Join-Path $plainWin "lanportal-server.exe")
+$plainServer = Join-Path $plainWin "lanportal-server.exe"
+try {
+  Copy-Item -Force (Join-Path $DestRoot $platforms["windows-amd64"].file) $plainServer
+} catch {
+  Write-Host "==> Warning: could not refresh $plainServer (in use). Continuing." -ForegroundColor Yellow
+}
 
 $setupName = "LanPortal-Setup-$Version.exe"
 $portableName = "LanPortal-Portable-$Version.exe"
