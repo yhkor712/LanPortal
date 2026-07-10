@@ -17,7 +17,7 @@ export default function PeerList({ peers, selected, onSelect, compact }: Props) 
       {peers.map((p) => (
         <button
           key={p.deviceId}
-          className={`peer ${selected === p.deviceId ? 'selected' : 'ghost'}`}
+          className={`peer ${selected === p.deviceId ? 'selected' : ''}`}
           onClick={() => onSelect(p.deviceId)}
         >
           <span className="avatar">{(p.displayName || '?').slice(0, 1).toUpperCase()}</span>

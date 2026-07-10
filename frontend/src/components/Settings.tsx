@@ -39,53 +39,79 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
 
   return (
     <div className="settings">
-      <label>
-        显示名称
-        <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-      </label>
-      <label>
-        手动服务器 IP（可选，优先于 UDP 发现）
-        <input value={manualHost} onChange={(e) => setManualHost(e.target.value)} placeholder="例如 192.168.1.10" />
-      </label>
-      <label>
-        端口
-        <input value={manualPort} onChange={(e) => setManualPort(e.target.value)} />
-      </label>
-      <label>
-        文件保存文件夹
-        <div className="save-dir-row">
-          <input value={saveDir} onChange={(e) => setSaveDir(e.target.value)} placeholder="默认：AppData/LanPortal/received" />
-          <button
-            type="button"
-            className="ghost"
-            onClick={async () => {
-              const picked = await window.lanportal.pickSaveDir()
-              if (picked) setSaveDir(picked)
-            }}
+      <section className="settings-group">
+        <div className="settings-group-title">身份</div>
+        <label>
+          显示名称
+          <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        </label>
+      </section>
+
+      <section className="settings-group">
+        <div className="settings-group-title">连接</div>
+        <label>
+          手动服务器 IP（可选，优先于 UDP 发现）
+          <input
+            value={manualHost}
+            onChange={(e) => setManualHost(e.target.value)}
+            placeholder="例如 192.168.1.10"
+          />
+        </label>
+        <label>
+          端口
+          <input value={manualPort} onChange={(e) => setManualPort(e.target.value)} />
+        </label>
+      </section>
+
+      <section className="settings-group">
+        <div className="settings-group-title">文件</div>
+        <label>
+          文件保存文件夹
+          <div className="save-dir-row">
+            <input
+              value={saveDir}
+              onChange={(e) => setSaveDir(e.target.value)}
+              placeholder="默认：AppData/LanPortal/received"
+            />
+            <button
+              type="button"
+              className="ghost"
+              onClick={async () => {
+                const picked = await window.lanportal.pickSaveDir()
+                if (picked) setSaveDir(picked)
+              }}
+            >
+              浏览
+            </button>
+          </div>
+        </label>
+        <label>
+          接收文件方式
+          <select
+            value={receivePolicy}
+            onChange={(e) => setReceivePolicy(e.target.value as 'confirm' | 'silent')}
           >
-            浏览
+            <option value="confirm">需要确认后再下载</option>
+            <option value="silent">直接下载（静默接收）</option>
+          </select>
+        </label>
+      </section>
+
+      <section className="settings-group">
+        <div className="settings-group-title">启动</div>
+        <label className="check">
+          <input type="checkbox" checked={openAtLogin} onChange={(e) => setOpenAtLogin(e.target.checked)} />
+          开机自启
+        </label>
+        <div className="row" style={{ marginTop: 0 }}>
+          <button type="button" className="ghost" onClick={() => void window.lanportal.resetBallPosition()}>
+            找回悬浮条
           </button>
         </div>
-      </label>
-      <label>
-        接收文件方式
-        <select value={receivePolicy} onChange={(e) => setReceivePolicy(e.target.value as 'confirm' | 'silent')}>
-          <option value="confirm">需要确认后再下载</option>
-          <option value="silent">直接下载（静默接收）</option>
-        </select>
-      </label>
-      <div className="row">
-        <button type="button" className="ghost" onClick={() => void window.lanportal.resetBallPosition()}>
-          找回悬浮条
-        </button>
-      </div>
-      <label className="check">
-        <input type="checkbox" checked={openAtLogin} onChange={(e) => setOpenAtLogin(e.target.checked)} />
-        开机自启
-      </label>
+      </section>
 
-      <div className="update-block">
-        <div className="update-title">版本与更新</div>
+      <section className="settings-group">
+        <div className="settings-group-title">版本与更新</div>
         <p className="update-version">当前版本 {version || '—'}</p>
         <label>
           更新服务地址
@@ -95,7 +121,7 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
             placeholder="http://192.168.1.10:8090"
           />
         </label>
-        <div className="row">
+        <div className="row" style={{ marginTop: 0 }}>
           <button
             type="button"
             className="ghost"
@@ -161,9 +187,9 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
           </div>
         ) : null}
         {updateMsg ? <p className="update-msg">{updateMsg}</p> : null}
-      </div>
+      </section>
 
-      <div className="row">
+      <div className="settings-actions">
         <button
           disabled={saving}
           onClick={async () => {

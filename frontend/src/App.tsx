@@ -188,40 +188,65 @@ export default function App() {
     )
   }
 
+  const statusText =
+    state.connection.status === 'connected'
+      ? `已连接 ${state.connection.host || ''}`.trim()
+      : state.connection.status === 'connecting'
+        ? '连接中…'
+        : state.connection.message || '未连接'
+
   return (
     <div className="panel">
       <header className="panel-header">
-        <div>
-          <strong>LanPortal</strong>
+        <div className="brand-block">
+          <div className="brand-row">
+            <span className="brand-mark" aria-hidden />
+            <span className="brand-name">LanPortal</span>
+          </div>
           <div className="status-line">
-            {state.connection.status === 'connected'
-              ? `已连接 ${state.connection.host || ''}`
-              : state.connection.status === 'connecting'
-                ? '连接中…'
-                : state.connection.message || '未连接'}
+            <span className={`status-dot ${state.connection.status}`} aria-hidden />
+            <span>{statusText}</span>
           </div>
         </div>
-        <button className="ghost" onClick={() => void window.lanportal.collapse()}>
-          收起
+        <button
+          className="collapse-btn"
+          aria-label="收起"
+          title="收起"
+          onClick={() => void window.lanportal.collapse()}
+        >
+          −
         </button>
       </header>
 
-      <nav className="tabs">
-        <button className={tab === 'chat' ? 'active' : 'ghost'} onClick={() => setTab('chat')}>
+      <nav className="tabs" role="tablist">
+        <button
+          role="tab"
+          aria-selected={tab === 'chat'}
+          className={tab === 'chat' ? 'active' : undefined}
+          onClick={() => setTab('chat')}
+        >
           聊天
         </button>
-        <button className={tab === 'send' ? 'active' : 'ghost'} onClick={() => setTab('send')}>
+        <button
+          role="tab"
+          aria-selected={tab === 'send'}
+          className={tab === 'send' ? 'active' : undefined}
+          onClick={() => setTab('send')}
+        >
           发送
         </button>
-        <button className={tab === 'settings' ? 'active' : 'ghost'} onClick={() => setTab('settings')}>
+        <button
+          role="tab"
+          aria-selected={tab === 'settings'}
+          className={tab === 'settings' ? 'active' : undefined}
+          onClick={() => setTab('settings')}
+        >
           设置
         </button>
       </nav>
 
       {state.lastError && <div className="error-banner">{state.lastError}</div>}
-      {toast && toast.kind !== 'chat' && (
-        <div className="info-banner">{toast.text}</div>
-      )}
+      {toast && toast.kind !== 'chat' && <div className="info-banner">{toast.text}</div>}
 
       {toast && toast.kind === 'chat' && (
         <ToastBubble
@@ -235,7 +260,7 @@ export default function App() {
         />
       )}
 
-      <div className="panel-body">
+      <div className="panel-body" key={tab}>
         {tab === 'chat' && (
           <Chat
             peers={others}
@@ -260,21 +285,43 @@ export default function App() {
                 void onDropFiles(Array.from(e.dataTransfer.files))
               }}
             >
-              {droppedPaths.length
-                ? droppedPaths.map((p) => <div key={p}>{p.split(/[/\\]/).pop()}</div>)
-                : '拖入任意文件到此处，或拖到悬浮条直接发送'}
+              {droppedPaths.length ? (
+                <div className="file-chips">
+                  {droppedPaths.map((p) => (
+                    <span key={p} className="file-chip">
+                      {p.split(/[/\\]/).pop()}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <div className="drop-icon" aria-hidden>
+                    ↑
+                  </div>
+                  <div className="drop-title">拖入文件发送</div>
+                  <div className="drop-hint">也可直接拖到边缘悬浮条，快速发给在线设备</div>
+                </>
+              )}
             </div>
-            <button disabled={!selectedPeer || !droppedPaths.length} onClick={() => void sendDropped(selectedPeer)}>
+            <button
+              className="send-action"
+              disabled={!selectedPeer || !droppedPaths.length}
+              onClick={() => void sendDropped(selectedPeer)}
+            >
               发送给选中用户
             </button>
             {state.receivedFile && (
               <div className="received-card">
-                <div>已接收：{state.receivedFile.fileName}</div>
+                <div className="received-label">已接收</div>
+                <div className="received-name">{state.receivedFile.fileName}</div>
                 <div className="row">
                   <div ref={dragOutRef} className="drag-out-btn" role="button" tabIndex={0}>
                     按住拖出
                   </div>
-                  <button className="ghost" onClick={() => void window.lanportal.showItem(state.receivedFile!.localPath)}>
+                  <button
+                    className="ghost"
+                    onClick={() => void window.lanportal.showItem(state.receivedFile!.localPath)}
+                  >
                     打开位置
                   </button>
                   <button className="ghost" onClick={() => setState((s) => ({ ...s, receivedFile: null }))}>

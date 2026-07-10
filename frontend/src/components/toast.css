@@ -1,20 +1,22 @@
 .toast {
   position: relative;
   width: min(260px, 100%);
-  background: rgba(16, 20, 26, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px;
-  padding: 10px 12px;
+  background: rgba(28, 28, 30, 0.92);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 12px;
   z-index: 20;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
-  animation: toast-in 180ms ease-out;
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  animation: toast-in 220ms var(--ease);
+  border-left: 3px solid var(--brand);
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.96);
+    transform: translateY(8px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -24,16 +26,20 @@
 
 .panel .toast {
   width: auto;
-  margin: 0 12px 8px;
-  animation: none;
+  margin: 0 14px 8px;
+  animation: toast-in 220ms var(--ease);
 }
 
 .toast-file {
-  border-color: rgba(232, 163, 23, 0.35);
+  border-left-color: #e8a317;
 }
 
 .toast-chat {
-  border-color: rgba(61, 214, 198, 0.28);
+  border-left-color: var(--accent);
+}
+
+.toast-info {
+  border-left-color: var(--brand);
 }
 
 .toast-text {
@@ -43,6 +49,7 @@
   user-select: text;
   margin-bottom: 6px;
   line-height: 1.4;
+  letter-spacing: -0.01em;
   max-height: 120px;
   overflow: auto;
 }
@@ -50,25 +57,31 @@
 .toast-hint {
   font-size: 11px;
   color: var(--muted);
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+  line-height: 1.35;
 }
 
 .toast-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .toast-actions button {
   font-size: 12px;
   padding: 5px 10px;
+  border-radius: 8px;
 }
 
 .toast-drag {
-  background: linear-gradient(165deg, #ffe08a 0%, #e8a317 100%);
+  background: linear-gradient(180deg, #ffe08a 0%, #e8a317 100%);
   color: #1a1205;
-  font-weight: 600;
+  font-weight: 650;
   cursor: grab;
+}
+
+.toast-drag:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffe59a 0%, #f0b020 100%);
 }
 
 .toast-drag:active {

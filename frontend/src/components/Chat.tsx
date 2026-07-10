@@ -30,19 +30,37 @@ export default function Chat({ peers, selectedPeer, onSelectPeer, messages, self
     <div className="chat">
       <PeerList peers={peers} selected={selectedPeer} onSelect={onSelectPeer} compact />
       <div className="chat-log">
-        {visible.map((m) => (
-          <div key={m.messageId} className={`bubble ${m.fromDeviceId === selfId ? 'me' : 'them'}`}>
-            <div className="bubble-text">{m.text}</div>
-            {m.fromDeviceId !== selfId && (
-              <button
-                className="ghost copy-btn"
-                onClick={() => void window.lanportal.writeClipboard(m.text)}
-              >
-                复制
-              </button>
-            )}
+        {!selectedPeer ? (
+          <div className="chat-empty">
+            <div className="chat-empty-icon" aria-hidden>
+              ⌒
+            </div>
+            <div className="chat-empty-title">选择一位在线用户</div>
+            <div className="chat-empty-hint">局域网内发现设备后，即可开始对话</div>
           </div>
-        ))}
+        ) : visible.length === 0 ? (
+          <div className="chat-empty">
+            <div className="chat-empty-icon" aria-hidden>
+              ✎
+            </div>
+            <div className="chat-empty-title">开始对话</div>
+            <div className="chat-empty-hint">消息仅在双方在线时即时送达</div>
+          </div>
+        ) : (
+          visible.map((m) => (
+            <div key={m.messageId} className={`bubble ${m.fromDeviceId === selfId ? 'me' : 'them'}`}>
+              <div className="bubble-text">{m.text}</div>
+              {m.fromDeviceId !== selfId && (
+                <button
+                  className="ghost copy-btn"
+                  onClick={() => void window.lanportal.writeClipboard(m.text)}
+                >
+                  复制
+                </button>
+              )}
+            </div>
+          ))
+        )}
         <div ref={bottomRef} />
       </div>
       <form
