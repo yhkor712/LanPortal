@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Peer, ReceivedFile } from '../state/store'
+import FileReceiveCard from './FileReceiveCard'
 import ToastBubble, { type ToastKind } from './ToastBubble'
 import './ball.css'
 
@@ -56,7 +57,8 @@ export default function Ball({
   const hitRef = useRef(false)
 
   const others = peers.filter((p) => p.deviceId !== selfId)
-  const hasOverlay = !!(toast || pickPaths)
+  // Receive card stays open while a file is pending — separate from chat/info toasts.
+  const hasOverlay = !!(toast || pickPaths || receivedFile)
 
   useEffect(() => {
     return window.lanportal.onEvent((raw) => {
@@ -112,18 +114,7 @@ export default function Ball({
     [others, onNotify, onSendFiles, status],
   )
 
-  const beginFileDrag = useCallback(
-    (filePath: string, e: { preventDefault: () => void }) => {
-      e.preventDefault()
-      // Must stay synchronous with the user gesture for Electron startDrag.
-      const ok = window.lanportal.startDrag(filePath)
-      if (!ok) onNotify('无法拖出文件（文件可能已移动或删除）')
-    },
-    [onNotify],
-  )
-
-  // Orb always supports click-to-expand + drag-to-move.
-  // File drag-out lives on the toast / panel — never hijack the orb press.
+  // Orb: click = expand, drag = move. Never startDrag on the orb itself.
   const onBallMouseDown = useCallback(
     (e: React.MouseEvent) => {
       if (e.button !== 0 || fileDragOver) return
@@ -201,21 +192,20 @@ export default function Ball({
   }, [hasOverlay, setPassthrough])
 
   const title = receivedFile
-    ? `已收到 ${receivedFile.fileName} · 点击展开 · 在气泡中拖出`
-    : '拖动换边 · 点击展开'
+    ? `已收到文件 · 点击展开 · 在旁侧卡片按住拖出`
+    : '拖动换边 · 点击展开 · 拖入文件发送'
+
+  // Chat/info only beside the ball — file receive has its own card.
+  const sideToast = toast && toast.kind !== 'file' ? toast : null
 
   return (
     <div
       className={`ball-root docked docked-${docked} ${fileDragOver ? 'file-over' : ''} ${hasOverlay ? 'has-overlay' : ''}`}
       onDragEnter={(e) => {
-        if (e.dataTransfer.types.includes('Files')) {
-          setFileDragOver(true)
-        }
+        if (e.dataTransfer.types.includes('Files')) setFileDragOver(true)
       }}
       onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-          setFileDragOver(false)
-        }
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileDragOver(false)
       }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
@@ -236,98 +226,68 @@ export default function Ball({
         onMouseEnter={onHitEnter}
         onMouseLeave={onHitLeave}
       >
-        <span className="orb-glow" aria-hidden />
         <span className="orb-core" aria-hidden />
         <span className="orb-shine" aria-hidden />
-        {fileDragOver ? (
-          <span className="orb-glyph">+</span>
-        ) : receivedFile ? (
-          <span className="orb-glyph file">{extLabel(receivedFile.fileName)}</span>
-        ) : (
-          <span className="orb-glyph brand">LP</span>
-        )}
+        {fileDragOver && <span className="orb-plus" aria-hidden />}
         <span className={`orb-ring ${status}`} aria-hidden />
-        {receivedFile && <span className="orb-badge" aria-hidden />}
       </div>
 
-      {pickPaths && (
-        <div className="ball-picker" onMouseEnter={onHitEnter} onMouseLeave={onHitLeave}>
-          <div className="ball-picker-title">发送给</div>
-          {pickPaths.slice(0, 3).map((p) => (
-            <div key={p} className="ball-picker-file">
-              {p.split(/[/\\]/).pop()}
-            </div>
-          ))}
-          {pickPaths.length > 3 && <div className="ball-picker-file">+{pickPaths.length - 3} 个文件</div>}
-          <div className="ball-picker-list">
-            {others.map((p) => (
-              <button
-                key={p.deviceId}
-                className="ball-picker-peer"
-                onClick={() => {
-                  void onSendFiles(pickPaths, p.deviceId)
-                    .then(() => onNotify(`已发送给 ${p.displayName}`))
-                    .catch((err) => onNotify(String(err)))
-                    .finally(() => setPickPaths(null))
-                }}
-              >
-                {p.displayName}
-              </button>
-            ))}
-          </div>
-          <button className="ghost ball-picker-cancel" onClick={() => setPickPaths(null)}>
-            取消
-          </button>
-        </div>
-      )}
+      <div className="ball-side" onMouseEnter={onHitEnter} onMouseLeave={onHitLeave}>
+        {receivedFile && !pickPaths && (
+          <FileReceiveCard
+            fileName={receivedFile.fileName}
+            filePath={receivedFile.localPath}
+            onShowItem={() => void window.lanportal.showItem(receivedFile.localPath)}
+            onClear={onClearReceivedFile}
+            onExpand={onClick}
+          />
+        )}
 
-      {toast && !pickPaths && (
-        <div className="toast-anchor" onMouseEnter={onHitEnter} onMouseLeave={onHitLeave}>
+        {pickPaths && (
+          <div className="ball-picker">
+            <div className="ball-picker-title">发送给</div>
+            {pickPaths.slice(0, 3).map((p) => (
+              <div key={p} className="ball-picker-file">
+                {p.split(/[/\\]/).pop()}
+              </div>
+            ))}
+            {pickPaths.length > 3 && (
+              <div className="ball-picker-file">+{pickPaths.length - 3} 个文件</div>
+            )}
+            <div className="ball-picker-list">
+              {others.map((p) => (
+                <button
+                  key={p.deviceId}
+                  className="ball-picker-peer"
+                  onClick={() => {
+                    void onSendFiles(pickPaths, p.deviceId)
+                      .then(() => onNotify(`已发送给 ${p.displayName}`))
+                      .catch((err) => onNotify(String(err)))
+                      .finally(() => setPickPaths(null))
+                  }}
+                >
+                  {p.displayName}
+                </button>
+              ))}
+            </div>
+            <button className="ghost ball-picker-cancel" onClick={() => setPickPaths(null)}>
+              取消
+            </button>
+          </div>
+        )}
+
+        {sideToast && !pickPaths && (
           <ToastBubble
-            text={toast.text}
-            kind={toast.kind}
-            filePath={toast.filePath}
+            text={sideToast.text}
+            kind={sideToast.kind}
             onCopy={async () => {
-              await window.lanportal.writeClipboard(toast.text)
+              await window.lanportal.writeClipboard(sideToast.text)
               onClearToast()
             }}
-            onShowItem={
-              toast.filePath
-                ? () => {
-                    void window.lanportal.showItem(toast.filePath!)
-                  }
-                : undefined
-            }
-            onDragFile={
-              toast.kind === 'file' && toast.filePath
-                ? (e) => beginFileDrag(toast.filePath!, e)
-                : undefined
-            }
-            onClearFile={
-              toast.kind === 'file'
-                ? () => {
-                    onClearReceivedFile()
-                    onClearToast()
-                  }
-                : undefined
-            }
             onClose={onClearToast}
-            onOpenPanel={
-              toast.kind === 'file'
-                ? () => {
-                    onClearToast()
-                    onClick()
-                  }
-                : undefined
-            }
           />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
-}
-
-function extLabel(name: string) {
-  const ext = name.split('.').pop()?.toUpperCase() || 'FILE'
-  return ext.slice(0, 4)
 }

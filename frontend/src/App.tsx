@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Ball, { type BallToast } from './components/Ball'
 import Chat from './components/Chat'
+import FileReceiveCard from './components/FileReceiveCard'
 import PeerList from './components/PeerList'
 import Settings from './components/Settings'
 import ToastBubble from './components/ToastBubble'
 import type { AppState, ChatMessage, Peer } from './state/store'
 import { initialState } from './state/store'
-import { useDragOutRef } from './utils/dragOut'
 import './app.css'
 
-type Tab = 'chat' | 'send' | 'settings'
+type Tab = 'chat' | 'send' | 'receive' | 'settings'
 
 export default function App() {
   const [state, setState] = useState<AppState>(initialState)
@@ -18,7 +18,6 @@ export default function App() {
   const [droppedPaths, setDroppedPaths] = useState<string[]>([])
   const [toast, setToast] = useState<BallToast | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const dragOutRef = useDragOutRef(state.receivedFile?.localPath)
 
   const showToast = useCallback((next: Omit<BallToast, 'id'> & { id?: string }) => {
     setToast({
@@ -82,23 +81,17 @@ export default function App() {
           setTab('send')
           break
         case 'received_file': {
-          const fileName = String(evt.fileName)
-          const localPath = String(evt.localPath)
+          // Receive UI is the dedicated card / 接收 tab — do not pile a file toast on top.
           setState((s) => ({
             ...s,
             receivedFile: {
               transferId: String(evt.transferId),
-              fileName,
-              localPath,
+              fileName: String(evt.fileName),
+              localPath: String(evt.localPath),
             },
             lastError: undefined,
           }))
-          showToast({
-            id: `file-${evt.transferId}`,
-            text: `已收到：${fileName}`,
-            kind: 'file',
-            filePath: localPath,
-          })
+          setTab('receive')
           break
         }
         case 'send_ok':
@@ -125,7 +118,7 @@ export default function App() {
     })
   }, [showToast])
 
-  const overlayNeeded = !expanded && (!!toast || pickerOpen)
+  const overlayNeeded = !expanded && (!!toast || pickerOpen || !!state.receivedFile)
 
   useEffect(() => {
     if (expanded) return
@@ -169,6 +162,7 @@ export default function App() {
   }
 
   const clearToast = useCallback(() => setToast(null), [])
+  const clearReceived = useCallback(() => setState((s) => ({ ...s, receivedFile: null })), [])
 
   if (!expanded) {
     return (
@@ -181,7 +175,7 @@ export default function App() {
         onClick={onBallClick}
         onSendFiles={sendFiles}
         onClearToast={clearToast}
-        onClearReceivedFile={() => setState((s) => ({ ...s, receivedFile: null }))}
+        onClearReceivedFile={clearReceived}
         onNotify={(msg) => showToast({ text: msg, kind: 'info' })}
         onPickerChange={setPickerOpen}
       />
@@ -218,7 +212,7 @@ export default function App() {
         </button>
       </header>
 
-      <nav className="tabs" role="tablist">
+      <nav className="tabs tabs-4" role="tablist">
         <button
           role="tab"
           aria-selected={tab === 'chat'}
@@ -237,6 +231,14 @@ export default function App() {
         </button>
         <button
           role="tab"
+          aria-selected={tab === 'receive'}
+          className={tab === 'receive' ? 'active' : undefined}
+          onClick={() => setTab('receive')}
+        >
+          接收{state.receivedFile ? ' ●' : ''}
+        </button>
+        <button
+          role="tab"
           aria-selected={tab === 'settings'}
           className={tab === 'settings' ? 'active' : undefined}
           onClick={() => setTab('settings')}
@@ -246,7 +248,7 @@ export default function App() {
       </nav>
 
       {state.lastError && <div className="error-banner">{state.lastError}</div>}
-      {toast && toast.kind !== 'chat' && <div className="info-banner">{toast.text}</div>}
+      {toast && toast.kind === 'info' && <div className="info-banner">{toast.text}</div>}
 
       {toast && toast.kind === 'chat' && (
         <ToastBubble
@@ -276,6 +278,7 @@ export default function App() {
         )}
         {tab === 'send' && (
           <div className="send-pane">
+            <div className="pane-kicker">发送文件</div>
             <PeerList peers={others} selected={selectedPeer} onSelect={setSelectedPeer} />
             <div
               className="drop-zone"
@@ -299,7 +302,7 @@ export default function App() {
                     ↑
                   </div>
                   <div className="drop-title">拖入文件发送</div>
-                  <div className="drop-hint">也可直接拖到边缘悬浮球，快速发给在线设备</div>
+                  <div className="drop-hint">也可直接拖到边缘悬浮球快速发送</div>
                 </>
               )}
             </div>
@@ -310,24 +313,23 @@ export default function App() {
             >
               发送给选中用户
             </button>
-            {state.receivedFile && (
-              <div className="received-card">
-                <div className="received-label">已接收</div>
-                <div className="received-name">{state.receivedFile.fileName}</div>
-                <div className="row">
-                  <div ref={dragOutRef} className="drag-out-btn" role="button" tabIndex={0}>
-                    按住拖出
-                  </div>
-                  <button
-                    className="ghost"
-                    onClick={() => void window.lanportal.showItem(state.receivedFile!.localPath)}
-                  >
-                    打开位置
-                  </button>
-                  <button className="ghost" onClick={() => setState((s) => ({ ...s, receivedFile: null }))}>
-                    清除
-                  </button>
-                </div>
+          </div>
+        )}
+        {tab === 'receive' && (
+          <div className="receive-pane">
+            <div className="pane-kicker">接收文件</div>
+            {state.receivedFile ? (
+              <FileReceiveCard
+                fileName={state.receivedFile.fileName}
+                filePath={state.receivedFile.localPath}
+                compact
+                onShowItem={() => void window.lanportal.showItem(state.receivedFile!.localPath)}
+                onClear={clearReceived}
+              />
+            ) : (
+              <div className="receive-empty">
+                <div className="receive-empty-title">暂无待取文件</div>
+                <div className="receive-empty-hint">对方发来的文件会出现在这里，按住即可拖到桌面</div>
               </div>
             )}
           </div>

@@ -5,7 +5,7 @@
   position: relative;
   overflow: hidden;
   place-items: stretch;
-  --orb: 58px;
+  --orb: 52px;
   background: transparent;
 }
 
@@ -26,6 +26,7 @@
   justify-self: center;
   width: var(--orb);
   height: var(--orb);
+  margin-bottom: 2px;
 }
 
 .ball-root.docked-left .orb {
@@ -35,43 +36,55 @@
   justify-self: center;
   width: var(--orb);
   height: var(--orb);
+  margin-bottom: 2px;
 }
 
 .ball-root:not(.has-overlay) {
   display: grid;
   place-items: center;
+  background: transparent;
 }
 
 .ball-root:not(.has-overlay) .orb {
-  width: calc(var(--orb) - 4px);
-  height: calc(var(--orb) - 4px);
+  width: calc(var(--orb) - 2px);
+  height: calc(var(--orb) - 2px);
 }
 
-.ball-root.docked-right .ball-picker,
-.ball-root.docked-right .toast-anchor {
+.ball-root:not(.has-overlay) .ball-side {
+  display: none;
+}
+
+.ball-root.docked-right .ball-side {
   grid-column: 1;
   grid-row: 1;
   align-self: end;
   justify-self: end;
-  margin: 10px 8px 8px;
-  max-width: calc(100% - 16px);
+  margin: 8px;
+  max-width: calc(100% - 12px);
 }
 
-.ball-root.docked-left .ball-picker,
-.ball-root.docked-left .toast-anchor {
+.ball-root.docked-left .ball-side {
   grid-column: 2;
   grid-row: 1;
   align-self: end;
   justify-self: start;
-  margin: 10px 8px 8px;
-  max-width: calc(100% - 16px);
+  margin: 8px;
+  max-width: calc(100% - 12px);
+}
+
+.ball-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  z-index: 20;
 }
 
 .ball-root.file-over .orb {
-  transform: scale(1.06);
+  transform: scale(1.08);
 }
 
-/* —— Floating orb —— */
+/* —— Clean floating orb (no labels) —— */
 .orb {
   position: relative;
   border-radius: 50%;
@@ -79,20 +92,10 @@
   place-items: center;
   cursor: grab;
   z-index: 10;
-  isolation: isolate;
   -webkit-app-region: no-drag;
   user-select: none;
-  transition: transform 180ms var(--ease), filter 180ms var(--ease);
-  animation: orb-breathe 3.6s ease-in-out infinite;
-}
-
-.orb-glow {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(100, 210, 255, 0.35) 0%, transparent 68%);
-  z-index: 0;
-  pointer-events: none;
+  background: transparent;
+  transition: transform 180ms var(--ease);
 }
 
 .orb-core {
@@ -100,93 +103,81 @@
   inset: 0;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.55) 0%, transparent 28%),
-    linear-gradient(155deg, #8af0ff 0%, #3ec9d4 42%, #0e5c66 100%);
+    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.5) 0%, transparent 34%),
+    linear-gradient(155deg, #7ae8ff 0%, #2bb8c4 48%, #0d4a52 100%);
   box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.4),
-    inset 0 1px 1px rgba(255, 255, 255, 0.45),
-    inset 0 -6px 14px rgba(0, 0, 0, 0.22);
-  z-index: 1;
+    0 6px 16px rgba(0, 0, 0, 0.38),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4);
 }
 
 .orb-shine {
   position: absolute;
-  top: 8px;
-  left: 11px;
-  width: 16px;
-  height: 10px;
+  top: 7px;
+  left: 10px;
+  width: 14px;
+  height: 8px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
-  filter: blur(1.5px);
+  background: rgba(255, 255, 255, 0.45);
+  filter: blur(1px);
+  pointer-events: none;
   z-index: 2;
-  pointer-events: none;
 }
 
-.orb-glyph {
-  position: relative;
+.orb-plus {
+  position: absolute;
+  width: 14px;
+  height: 14px;
   z-index: 3;
-  font-size: 11px;
-  font-weight: 720;
-  letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.95);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   pointer-events: none;
 }
 
-.orb-glyph.brand {
-  font-size: 12px;
-  letter-spacing: 0.04em;
+.orb-plus::before,
+.orb-plus::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
 }
 
-.orb-glyph.file {
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  color: #1a1205;
-  text-shadow: none;
+.orb-plus::before {
+  width: 14px;
+  height: 2.5px;
+}
+
+.orb-plus::after {
+  width: 2.5px;
+  height: 14px;
 }
 
 .orb-ring {
   position: absolute;
-  inset: 2px;
+  inset: 1px;
   border-radius: 50%;
   border: 1.5px solid transparent;
-  z-index: 4;
   pointer-events: none;
+  z-index: 4;
 }
 
 .orb-ring.connected {
-  border-color: rgba(48, 209, 88, 0.7);
-  box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.12);
+  border-color: rgba(48, 209, 88, 0.55);
 }
 
 .orb-ring.connecting {
-  border-color: rgba(255, 214, 10, 0.65);
+  border-color: rgba(255, 214, 10, 0.55);
   animation: ring-pulse 1.2s ease-in-out infinite;
 }
 
 .orb-ring.disconnected,
 .orb-ring.error {
-  border-color: rgba(255, 69, 58, 0.65);
-}
-
-.orb-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #ffd60a;
-  border: 1.5px solid rgba(28, 28, 30, 0.9);
-  z-index: 5;
-  box-shadow: 0 0 0 2px rgba(255, 214, 10, 0.25);
+  border-color: rgba(255, 69, 58, 0.55);
 }
 
 .orb.dragging {
   cursor: grabbing;
-  animation: none;
   transform: scale(1.04);
-  filter: brightness(1.06);
 }
 
 .orb:hover:not(.dragging) {
@@ -196,37 +187,28 @@
 .orb.disconnected .orb-core,
 .orb.error .orb-core {
   background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.35) 0%, transparent 28%),
-    linear-gradient(155deg, #a1a1a6 0%, #636366 48%, #1c1c1e 100%);
-}
-
-.orb.disconnected .orb-glow,
-.orb.error .orb-glow {
-  background: radial-gradient(circle, rgba(255, 69, 58, 0.28) 0%, transparent 68%);
+    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.28) 0%, transparent 34%),
+    linear-gradient(155deg, #a1a1a6 0%, #636366 50%, #1c1c1e 100%);
 }
 
 .orb.has-file .orb-core {
   background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.5) 0%, transparent 28%),
-    linear-gradient(155deg, #ffe08a 0%, #e8a317 45%, #9a4a0c 100%);
-}
-
-.orb.has-file .orb-glow {
-  background: radial-gradient(circle, rgba(255, 200, 80, 0.42) 0%, transparent 68%);
-  animation: file-glow 1.6s ease-in-out infinite;
+    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.48) 0%, transparent 34%),
+    linear-gradient(155deg, #ffe08a 0%, #e8a317 48%, #9a4a0c 100%);
+  animation: file-pulse 1.6s ease-in-out infinite;
 }
 
 .orb.drop-ready .orb-core {
   background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.6) 0%, transparent 28%),
-    linear-gradient(155deg, #b8f7ff 0%, #64d2ff 45%, #0a84ff 100%);
+    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.55) 0%, transparent 34%),
+    linear-gradient(155deg, #b8f7ff 0%, #64d2ff 48%, #0a84ff 100%);
 }
 
 .ball-picker {
   position: relative;
   min-width: 168px;
   max-width: 240px;
-  max-height: calc(100% - 16px);
+  max-height: 220px;
   display: flex;
   flex-direction: column;
   background: rgba(28, 28, 30, 0.94);
@@ -292,34 +274,22 @@
   flex-shrink: 0;
 }
 
-@keyframes orb-breathe {
-  0%,
-  100% {
-    filter: brightness(1);
-  }
-  50% {
-    filter: brightness(1.04);
-  }
-}
-
 @keyframes ring-pulse {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.45;
+    opacity: 0.4;
   }
 }
 
-@keyframes file-glow {
+@keyframes file-pulse {
   0%,
   100% {
-    opacity: 0.75;
-    transform: scale(1);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38), 0 0 0 0 rgba(255, 200, 80, 0.35);
   }
   50% {
-    opacity: 1;
-    transform: scale(1.08);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 0 0 5px rgba(255, 200, 80, 0);
   }
 }

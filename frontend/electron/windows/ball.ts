@@ -4,7 +4,7 @@ import path from 'node:path'
 import { getConfig } from '../config'
 
 /** Floating orb diameter (px). */
-export const BALL_SIZE = 58
+export const BALL_SIZE = 52
 /** Legacy aliases — orb is square. */
 export const CAP_THIN = BALL_SIZE
 export const CAP_LONG = BALL_SIZE
@@ -12,8 +12,8 @@ export const BALL = BALL_SIZE
 
 const EXPANDED_W = 360
 const EXPANDED_H = 520
-const OVERLAY_W = 340
-const OVERLAY_H = 280
+const OVERLAY_W = 360
+const OVERLAY_H = 320
 
 export type DockSide = 'left' | 'right'
 
