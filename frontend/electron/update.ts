@@ -186,12 +186,13 @@ function downloadFile(
   })
 }
 
-function launchInstaller(installerPath: string) {
+function launchInstaller(installerPath: string, silent: boolean) {
   if (process.platform === 'win32') {
-    const child = spawn(installerPath, [], {
+    const args = silent ? ['/S'] : []
+    const child = spawn(installerPath, args, {
       detached: true,
       stdio: 'ignore',
-      windowsHide: false,
+      windowsHide: silent,
     })
     child.unref()
     return
@@ -201,7 +202,7 @@ function launchInstaller(installerPath: string) {
 
 /**
  * Download Setup from update service and launch the installer, then quit the app
- * so NSIS can replace files.
+ * so NSIS can replace files. Uses silent /S when config.silentUpdate is true.
  */
 export async function downloadAndInstallUpdate(
   setupUrl: string,
@@ -216,14 +217,14 @@ export async function downloadAndInstallUpdate(
 
   const fileName = path.basename(new URL(setupUrl).pathname) || `LanPortal-Setup-${Date.now()}.exe`
   const destPath = path.join(updatesDir, fileName)
+  const silent = getConfig().silentUpdate !== false
 
   try {
     if (fs.existsSync(destPath)) {
       fs.unlinkSync(destPath)
     }
     await downloadFile(setupUrl, destPath, onProgress)
-    launchInstaller(destPath)
-    // Give the installer a moment to start, then quit so files can be replaced.
+    launchInstaller(destPath, silent)
     setTimeout(() => {
       app.quit()
     }, 800)

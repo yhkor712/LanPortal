@@ -17,28 +17,30 @@ export type BallToast = {
 
 type Props = {
   status: string
-  receivedFile: ReceivedFile | null
+  receivedFiles: ReceivedFile[]
   toast: BallToast | null
   peers: Peer[]
   selfId: string
   onClick: () => void
   onSendFiles: (paths: string[], toDeviceId: string) => Promise<void>
   onClearToast: () => void
-  onClearReceivedFile: () => void
+  onClearReceivedFiles: () => void
+  onClearReceivedOne?: (transferId: string) => void
   onNotify: (msg: string) => void
   onPickerChange: (open: boolean) => void
 }
 
 export default function Ball({
   status,
-  receivedFile,
+  receivedFiles,
   toast,
   peers,
   selfId,
   onClick,
   onSendFiles,
   onClearToast,
-  onClearReceivedFile,
+  onClearReceivedFiles,
+  onClearReceivedOne,
   onNotify,
   onPickerChange,
 }: Props) {
@@ -57,8 +59,8 @@ export default function Ball({
   const hitRef = useRef(false)
 
   const others = peers.filter((p) => p.deviceId !== selfId)
-  // Receive card stays open while a file is pending — separate from chat/info toasts.
-  const hasOverlay = !!(toast || pickPaths || receivedFile)
+  const hasFiles = receivedFiles.length > 0
+  const hasOverlay = !!(toast || pickPaths || hasFiles)
 
   useEffect(() => {
     return window.lanportal.onEvent((raw) => {
@@ -80,16 +82,19 @@ export default function Ball({
   }, [hasOverlay])
 
   const resolveDropPaths = useCallback(async (files: File[]) => {
-    const local = window.lanportal.pathsFromDrop(files)
-    if (local.length) return window.lanportal.expandPaths(local)
-    return []
+    return window.lanportal.pathsFromDrop(files)
   }, [])
 
   const handleIncomingPaths = useCallback(
     async (paths: string[]) => {
-      const files = await window.lanportal.expandPaths(paths)
-      if (!files.length) {
+      if (!paths.length) {
         onNotify('无法读取拖入的文件')
+        return
+      }
+      // Keep folder roots intact — session expands recursively with relative paths.
+      const preview = await window.lanportal.expandPaths(paths)
+      if (!preview.length) {
+        onNotify('没有可发送的文件（空文件夹？）')
         return
       }
       if (status !== 'connected') {
@@ -102,19 +107,18 @@ export default function Ball({
       }
       if (others.length === 1) {
         try {
-          await onSendFiles(files, others[0].deviceId)
-          onNotify(`已发送 ${files.length} 个文件给 ${others[0].displayName}`)
+          await onSendFiles(paths, others[0].deviceId)
+          onNotify(`已发送 ${preview.length} 个文件给 ${others[0].displayName}`)
         } catch (err) {
           onNotify(String(err))
         }
         return
       }
-      setPickPaths(files)
+      setPickPaths(paths)
     },
     [others, onNotify, onSendFiles, status],
   )
 
-  // Orb: click = expand, drag = move. Never startDrag on the orb itself.
   const onBallMouseDown = useCallback(
     (e: React.MouseEvent) => {
       if (e.button !== 0 || fileDragOver) return
@@ -191,11 +195,6 @@ export default function Ball({
     if (!hitRef.current) setPassthrough(true)
   }, [hasOverlay, setPassthrough])
 
-  const title = receivedFile
-    ? `已收到文件 · 点击展开 · 在旁侧卡片按住拖出`
-    : '拖动换边 · 点击展开 · 拖入文件发送'
-
-  // Chat/info only beside the ball — file receive has its own card.
   const sideToast = toast && toast.kind !== 'file' ? toast : null
 
   return (
@@ -220,25 +219,27 @@ export default function Ball({
       }}
     >
       <div
-        className={`orb ${status} ${receivedFile ? 'has-file' : ''} ${dragging ? 'dragging' : ''} ${fileDragOver ? 'drop-ready' : ''}`}
-        title={title}
+        className={`pill ${status} ${hasFiles ? 'has-file' : ''} ${dragging ? 'dragging' : ''} ${fileDragOver ? 'drop-ready' : ''}`}
+        title={
+          hasFiles
+            ? '已收到文件 · 点击展开 · 旁侧卡片可拖出'
+            : '贴边胶囊 · 拖动换边 · 点击展开 · 拖入发送'
+        }
         onMouseDown={onBallMouseDown}
         onMouseEnter={onHitEnter}
         onMouseLeave={onHitLeave}
       >
-        <span className="orb-core" aria-hidden />
-        <span className="orb-shine" aria-hidden />
-        {fileDragOver && <span className="orb-plus" aria-hidden />}
-        <span className={`orb-ring ${status}`} aria-hidden />
+        <span className="pill-core" aria-hidden />
+        {fileDragOver ? <span className="pill-plus" aria-hidden /> : <span className="pill-bar" aria-hidden />}
       </div>
 
       <div className="ball-side" onMouseEnter={onHitEnter} onMouseLeave={onHitLeave}>
-        {receivedFile && !pickPaths && (
+        {hasFiles && !pickPaths && (
           <FileReceiveCard
-            fileName={receivedFile.fileName}
-            filePath={receivedFile.localPath}
-            onShowItem={() => void window.lanportal.showItem(receivedFile.localPath)}
-            onClear={onClearReceivedFile}
+            files={receivedFiles}
+            onShowItem={(p) => void window.lanportal.showItem(p)}
+            onClear={onClearReceivedFiles}
+            onClearOne={onClearReceivedOne}
             onExpand={onClick}
           />
         )}

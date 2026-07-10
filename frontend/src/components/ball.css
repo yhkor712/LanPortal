@@ -5,49 +5,48 @@
   position: relative;
   overflow: hidden;
   place-items: stretch;
-  --orb: 52px;
-  background: transparent;
+  --pill-thin: 100%;
+  --pill-long: 100%;
+  background: transparent !important;
 }
 
 .ball-root.docked-right {
-  grid-template-columns: 1fr var(--orb);
+  grid-template-columns: 1fr min(26px, 100%);
   grid-template-rows: 1fr;
 }
 
 .ball-root.docked-left {
-  grid-template-columns: var(--orb) 1fr;
+  grid-template-columns: min(26px, 100%) 1fr;
   grid-template-rows: 1fr;
 }
 
-.ball-root.docked-right .orb {
+.ball-root.docked-right .pill {
   grid-column: 2;
   grid-row: 1;
-  align-self: end;
-  justify-self: center;
-  width: var(--orb);
-  height: var(--orb);
-  margin-bottom: 2px;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px 0 0 14px;
 }
 
-.ball-root.docked-left .orb {
+.ball-root.docked-left .pill {
   grid-column: 1;
   grid-row: 1;
-  align-self: end;
-  justify-self: center;
-  width: var(--orb);
-  height: var(--orb);
-  margin-bottom: 2px;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  border-radius: 0 14px 14px 0;
 }
 
+/* Idle: window == pill — fill every pixel, no transparent frame */
 .ball-root:not(.has-overlay) {
-  display: grid;
-  place-items: center;
-  background: transparent;
+  display: block;
+  background: transparent !important;
 }
 
-.ball-root:not(.has-overlay) .orb {
-  width: calc(var(--orb) - 2px);
-  height: calc(var(--orb) - 2px);
+.ball-root:not(.has-overlay) .pill {
+  width: 100%;
+  height: 100%;
 }
 
 .ball-root:not(.has-overlay) .ball-side {
@@ -80,14 +79,13 @@
   z-index: 20;
 }
 
-.ball-root.file-over .orb {
-  transform: scale(1.08);
+.ball-root.file-over .pill {
+  filter: brightness(1.12);
 }
 
-/* —— Clean floating orb (no labels) —— */
-.orb {
+/* —— Edge-blended pill (fills window, no outer shadow/halo) —— */
+.pill {
   position: relative;
-  border-radius: 50%;
   display: grid;
   place-items: center;
   cursor: grab;
@@ -95,44 +93,56 @@
   -webkit-app-region: no-drag;
   user-select: none;
   background: transparent;
-  transition: transform 180ms var(--ease);
+  overflow: hidden;
+  transition: filter 160ms var(--ease);
 }
 
-.orb-core {
+.pill-core {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.5) 0%, transparent 34%),
-    linear-gradient(155deg, #7ae8ff 0%, #2bb8c4 48%, #0d4a52 100%);
-  box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.38),
-    inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--brand, #64d2ff) 88%, white) 0%,
+    var(--brand-deep, #1a9e93) 48%,
+    #0a3d42 100%
+  );
+  opacity: var(--ui-opacity, 0.92);
 }
 
-.orb-shine {
+.pill-core::after {
+  content: '';
   position: absolute;
-  top: 7px;
-  left: 10px;
-  width: 14px;
-  height: 8px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.45);
-  filter: blur(1px);
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.22), transparent 55%);
   pointer-events: none;
+}
+
+.ball-root.docked-left .pill-core::after {
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0.22), transparent 55%);
+}
+
+.pill-bar {
+  position: relative;
   z-index: 2;
-}
-
-.orb-plus {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  z-index: 3;
+  width: 3px;
+  height: 34%;
+  min-height: 14px;
+  max-height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
   pointer-events: none;
 }
 
-.orb-plus::before,
-.orb-plus::after {
+.pill-plus {
+  position: relative;
+  z-index: 2;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.pill-plus::before,
+.pill-plus::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -142,66 +152,37 @@
   transform: translate(-50%, -50%);
 }
 
-.orb-plus::before {
-  width: 14px;
-  height: 2.5px;
+.pill-plus::before {
+  width: 12px;
+  height: 2px;
 }
 
-.orb-plus::after {
-  width: 2.5px;
-  height: 14px;
+.pill-plus::after {
+  width: 2px;
+  height: 12px;
 }
 
-.orb-ring {
-  position: absolute;
-  inset: 1px;
-  border-radius: 50%;
-  border: 1.5px solid transparent;
-  pointer-events: none;
-  z-index: 4;
-}
-
-.orb-ring.connected {
-  border-color: rgba(48, 209, 88, 0.55);
-}
-
-.orb-ring.connecting {
-  border-color: rgba(255, 214, 10, 0.55);
-  animation: ring-pulse 1.2s ease-in-out infinite;
-}
-
-.orb-ring.disconnected,
-.orb-ring.error {
-  border-color: rgba(255, 69, 58, 0.55);
-}
-
-.orb.dragging {
+.pill.dragging {
   cursor: grabbing;
-  transform: scale(1.04);
+  filter: brightness(1.06);
 }
 
-.orb:hover:not(.dragging) {
-  transform: scale(1.05);
+.pill.disconnected .pill-core,
+.pill.error .pill-core {
+  background: linear-gradient(180deg, #8e8e93 0%, #48484a 55%, #1c1c1e 100%);
 }
 
-.orb.disconnected .orb-core,
-.orb.error .orb-core {
-  background:
-    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.28) 0%, transparent 34%),
-    linear-gradient(155deg, #a1a1a6 0%, #636366 50%, #1c1c1e 100%);
+.pill.has-file .pill-core {
+  background: linear-gradient(180deg, #ffe08a 0%, #e8a317 50%, #9a4a0c 100%);
+  animation: pill-pulse 1.6s ease-in-out infinite;
 }
 
-.orb.has-file .orb-core {
-  background:
-    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.48) 0%, transparent 34%),
-    linear-gradient(155deg, #ffe08a 0%, #e8a317 48%, #9a4a0c 100%);
-  animation: file-pulse 1.6s ease-in-out infinite;
+.pill.connected .pill-core {
+  box-shadow: inset 0 0 0 1.5px rgba(48, 209, 88, 0.45);
 }
 
-.orb.drop-ready .orb-core {
-  background:
-    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.55) 0%, transparent 34%),
-    linear-gradient(155deg, #b8f7ff 0%, #64d2ff 48%, #0a84ff 100%);
+.pill.drop-ready .pill-core {
+  background: linear-gradient(180deg, #b8f7ff 0%, #64d2ff 50%, #0a84ff 100%);
 }
 
 .ball-picker {
@@ -274,22 +255,23 @@
   flex-shrink: 0;
 }
 
-@keyframes ring-pulse {
+@keyframes pill-pulse {
   0%,
   100% {
-    opacity: 1;
+    filter: brightness(1);
   }
   50% {
-    opacity: 0.4;
+    filter: brightness(1.08);
   }
 }
 
-@keyframes file-pulse {
-  0%,
-  100% {
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38), 0 0 0 0 rgba(255, 200, 80, 0.35);
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
   }
-  50% {
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 0 0 5px rgba(255, 200, 80, 0);
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

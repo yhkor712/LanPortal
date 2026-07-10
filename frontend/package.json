@@ -2,7 +2,7 @@
   "name": "lanportal-desktop",
   "version": "0.2.6",
   "private": true,
-  "description": "LanPortal desktop client — floating orb for LAN transfer",
+  "description": "LanPortal desktop client — edge pill for LAN transfer",
   "author": "LanPortal",
   "main": "dist-electron/main.js",
   "scripts": {

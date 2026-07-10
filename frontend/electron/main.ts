@@ -20,8 +20,9 @@ import {
 import { discoverServer, type HelloMsg } from './discovery'
 import { LanSession } from './session'
 import { getConfig, saveConfig, type AppConfig } from './config'
-import { ensureCacheDir, expandFilePaths } from './transfer'
+import { ensureCacheDir, expandFilePaths, expandFileEntries } from './transfer'
 import { checkForUpdates, downloadAndInstallUpdate } from './update'
+import { loadHistory, clearHistory } from './history'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -53,16 +54,27 @@ function getDragIcon() {
   return dragIcon
 }
 
-function startFileDrag(sender: Electron.WebContents, filePath: string) {
-  const resolved = path.resolve(filePath)
-  if (!fs.existsSync(resolved)) return { ok: false as const, reason: 'missing' }
-  const stat = fs.statSync(resolved)
-  if (!stat.isFile()) return { ok: false as const, reason: 'not_file' }
-  try {
-    sender.startDrag({
-      file: resolved,
-      icon: getDragIcon(),
+function startFileDrag(sender: Electron.WebContents, filePath: string | string[]) {
+  const list = (Array.isArray(filePath) ? filePath : [filePath])
+    .map((p) => path.resolve(p))
+    .filter((p) => {
+      try {
+        return fs.existsSync(p) && fs.statSync(p).isFile()
+      } catch {
+        return false
+      }
     })
+  if (!list.length) return { ok: false as const, reason: 'missing' }
+  try {
+    if (list.length === 1) {
+      sender.startDrag({ file: list[0], icon: getDragIcon() })
+    } else {
+      sender.startDrag({
+        file: list[0],
+        files: list,
+        icon: getDragIcon(),
+      } as Electron.Item)
+    }
     return { ok: true as const }
   } catch (err) {
     console.error('startDrag failed', err)
@@ -163,9 +175,20 @@ function toggleExpand() {
 function registerIpc() {
   ipcMain.handle('app:get-config', () => getConfig())
   ipcMain.handle('app:save-config', async (_e, patch: Partial<AppConfig>) => {
+    const prev = getConfig()
     const next = saveConfig(patch)
     app.setLoginItemSettings({ openAtLogin: !!next.openAtLogin })
     await connectWithConfig(next)
+    if (
+      mainWindow &&
+      !expanded &&
+      (prev.uiPillSize !== next.uiPillSize || patch.uiPillSize)
+    ) {
+      const docked = next.ballDocked ?? getCurrentDock()
+      const result = applyCapsuleBounds(mainWindow, next.ballX ?? 0, next.ballY ?? 0, docked)
+      saveConfig({ ballX: result.x, ballY: result.y, ballDocked: result.docked })
+      mainWindow.webContents.send('lan:event', { type: 'ball_settled', docked: result.docked })
+    }
     return next
   })
 
@@ -258,6 +281,10 @@ function registerIpc() {
   })
 
   ipcMain.handle('files:expand-paths', (_e, paths: string[]) => expandFilePaths(paths))
+  ipcMain.handle('files:expand-entries', (_e, paths: string[]) => expandFileEntries(paths))
+
+  ipcMain.handle('history:list', () => loadHistory())
+  ipcMain.handle('history:clear', () => clearHistory())
 
   ipcMain.handle('transfer:accept', async (_e, transferId: string) => {
     if (!session) throw new Error('not connected')
@@ -272,7 +299,7 @@ function registerIpc() {
     clipboard.writeText(text)
   })
 
-  ipcMain.on('drag:start', (e, filePath: string) => {
+  ipcMain.on('drag:start', (e, filePath: string | string[]) => {
     e.returnValue = startFileDrag(e.sender, filePath)
   })
   ipcMain.handle('dialog:confirm-transfer', async (_e, payload: { fileName: string; fromName: string; fileSize: number }) => {
@@ -373,6 +400,21 @@ app.whenReady().then(async () => {
     const docked = cfg.ballDocked ?? getCurrentDock()
     mainWindow?.webContents.send('lan:event', { type: 'ball_settled', docked })
     void connectWithConfig(cfg)
+
+    if (cfg.autoCheckUpdate !== false) {
+      setTimeout(() => {
+        void checkForUpdates().then((result) => {
+          if (result.ok && result.updateAvailable && result.setupUrl) {
+            mainWindow?.webContents.send('lan:event', {
+              type: 'update_available',
+              latestVersion: result.latestVersion,
+              notes: result.notes,
+              setupUrl: result.setupUrl,
+            })
+          }
+        })
+      }, 4000)
+    }
   })
 
   mainWindow.on('blur', () => {

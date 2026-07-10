@@ -143,6 +143,10 @@
   grid-template-columns: repeat(4, 1fr);
 }
 
+.tabs.tabs-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
 .tabs button {
   border-radius: 8px;
   padding: 6px 4px;
@@ -154,7 +158,8 @@
   box-shadow: none;
 }
 
-.tabs.tabs-4 button {
+.tabs.tabs-4 button,
+.tabs.tabs-5 button {
   font-size: 11px;
   padding: 6px 2px;
 }

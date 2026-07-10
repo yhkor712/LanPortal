@@ -93,6 +93,43 @@
   padding: 5px 10px;
 }
 
+.file-receive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.file-receive-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.file-receive-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-receive-list button {
+  padding: 0 6px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.file-receive-more {
+  color: var(--muted);
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

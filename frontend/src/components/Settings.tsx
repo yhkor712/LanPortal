@@ -16,6 +16,11 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
   const [saveDir, setSaveDir] = useState(config.saveDir || '')
   const [openAtLogin, setOpenAtLogin] = useState(!!config.openAtLogin)
   const [updateBaseUrl, setUpdateBaseUrl] = useState(config.updateBaseUrl || 'http://127.0.0.1:8090')
+  const [autoCheckUpdate, setAutoCheckUpdate] = useState(config.autoCheckUpdate !== false)
+  const [silentUpdate, setSilentUpdate] = useState(config.silentUpdate !== false)
+  const [uiPillSize, setUiPillSize] = useState<'s' | 'm' | 'l'>(config.uiPillSize || 'm')
+  const [uiOpacity, setUiOpacity] = useState(String(config.uiOpacity ?? 0.92))
+  const [uiAccent, setUiAccent] = useState<'teal' | 'blue' | 'mono'>(config.uiAccent || 'teal')
   const [saving, setSaving] = useState(false)
   const [version, setVersion] = useState('')
   const [updateMsg, setUpdateMsg] = useState('')
@@ -64,6 +69,40 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
       </section>
 
       <section className="settings-group">
+        <div className="settings-group-title">外观</div>
+        <label>
+          贴边胶囊大小
+          <select value={uiPillSize} onChange={(e) => setUiPillSize(e.target.value as 's' | 'm' | 'l')}>
+            <option value="s">小</option>
+            <option value="m">中</option>
+            <option value="l">大</option>
+          </select>
+        </label>
+        <label>
+          胶囊不透明度（0.55–1）
+          <input
+            type="number"
+            min={0.55}
+            max={1}
+            step={0.01}
+            value={uiOpacity}
+            onChange={(e) => setUiOpacity(e.target.value)}
+          />
+        </label>
+        <label>
+          强调色
+          <select
+            value={uiAccent}
+            onChange={(e) => setUiAccent(e.target.value as 'teal' | 'blue' | 'mono')}
+          >
+            <option value="teal">青绿</option>
+            <option value="blue">系统蓝</option>
+            <option value="mono">中性灰</option>
+          </select>
+        </label>
+      </section>
+
+      <section className="settings-group">
         <div className="settings-group-title">文件</div>
         <label>
           文件保存文件夹
@@ -91,7 +130,7 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
             value={receivePolicy}
             onChange={(e) => setReceivePolicy(e.target.value as 'confirm' | 'silent')}
           >
-            <option value="confirm">需要确认后再下载</option>
+            <option value="confirm">批量确认后下载</option>
             <option value="silent">直接下载（静默接收）</option>
           </select>
         </label>
@@ -105,7 +144,7 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
         </label>
         <div className="row" style={{ marginTop: 0 }}>
           <button type="button" className="ghost" onClick={() => void window.lanportal.resetBallPosition()}>
-            找回悬浮球
+            找回悬浮胶囊
           </button>
         </div>
       </section>
@@ -120,6 +159,22 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
             onChange={(e) => setUpdateBaseUrl(e.target.value)}
             placeholder="http://192.168.1.10:8090"
           />
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={autoCheckUpdate}
+            onChange={(e) => setAutoCheckUpdate(e.target.checked)}
+          />
+          启动后自动检查更新
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={silentUpdate}
+            onChange={(e) => setSilentUpdate(e.target.checked)}
+          />
+          静默安装更新（无需逐步点安装向导）
         </label>
         <div className="row" style={{ marginTop: 0 }}>
           <button
@@ -164,20 +219,24 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
               onClick={async () => {
                 setDownloading(true)
                 setDownloadPercent(0)
-                setUpdateMsg('正在下载安装包…')
+                setUpdateMsg(silentUpdate ? '正在下载并静默安装…' : '正在下载安装包…')
                 try {
                   const result = await window.lanportal.downloadUpdate(setupUrl)
                   if (!result.ok) {
-                    setUpdateMsg(`下载失败：${result.error || '未知错误'}`)
+                    setUpdateMsg(`更新失败：${result.error || '未知错误'}`)
                     return
                   }
-                  setUpdateMsg('下载完成，正在打开安装程序…应用即将退出')
+                  setUpdateMsg(
+                    silentUpdate
+                      ? '已启动静默安装，应用即将退出并自动完成更新'
+                      : '下载完成，正在打开安装程序…应用即将退出',
+                  )
                 } finally {
                   setDownloading(false)
                 }
               }}
             >
-              {downloading ? `下载中 ${downloadPercent}%` : '立即更新'}
+              {downloading ? `下载中 ${downloadPercent}%` : silentUpdate ? '一键更新' : '立即更新'}
             </button>
           ) : null}
         </div>
@@ -195,6 +254,7 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
           onClick={async () => {
             setSaving(true)
             try {
+              const opacity = Number(uiOpacity)
               await onSave({
                 displayName,
                 manualHost: manualHost.trim(),
@@ -203,6 +263,11 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
                 saveDir: saveDir.trim(),
                 openAtLogin,
                 updateBaseUrl: updateBaseUrl.trim() || 'http://127.0.0.1:8090',
+                autoCheckUpdate,
+                silentUpdate,
+                uiPillSize,
+                uiOpacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0.55, opacity)) : 0.92,
+                uiAccent,
               })
             } finally {
               setSaving(false)

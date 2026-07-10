@@ -19,6 +19,21 @@ export type ReceivedFile = {
   localPath: string
 }
 
+export type HistoryItem = {
+  id: string
+  kind: 'chat' | 'transfer'
+  ts: number
+  peerId?: string
+  peerName?: string
+  text?: string
+  direction?: 'in' | 'out'
+  fileName?: string
+  localPath?: string
+  count?: number
+  status?: 'ok' | 'fail'
+  detail?: string
+}
+
 export type AppConfig = {
   deviceId: string
   displayName: string
@@ -31,6 +46,11 @@ export type AppConfig = {
   saveDir?: string
   lastSendToDeviceId?: string
   updateBaseUrl?: string
+  autoCheckUpdate?: boolean
+  silentUpdate?: boolean
+  uiPillSize?: 's' | 'm' | 'l'
+  uiOpacity?: number
+  uiAccent?: 'teal' | 'blue' | 'mono'
 }
 
 export type AppState = {
@@ -44,7 +64,8 @@ export type AppState = {
     host?: string
   }
   config: Partial<AppConfig>
-  receivedFile: ReceivedFile | null
+  receivedFiles: ReceivedFile[]
+  history: HistoryItem[]
   lastError?: string
 }
 
@@ -55,5 +76,6 @@ export const initialState: AppState = {
   messages: [],
   connection: { status: 'disconnected' },
   config: {},
-  receivedFile: null,
+  receivedFiles: [],
+  history: [],
 }

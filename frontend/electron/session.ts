@@ -6,7 +6,8 @@ import { dialog, BrowserWindow } from 'electron'
 import type { AppConfig } from './config'
 import { saveConfig } from './config'
 import type { HelloMsg } from './discovery'
-import { uploadFile, downloadFile, resolveSaveDir } from './transfer'
+import { uploadFile, downloadFile, resolveSaveDir, expandFileEntries, type FileEntry } from './transfer'
+import { appendHistory } from './history'
 import os from 'node:os'
 
 export type LanEvent =
@@ -24,6 +25,7 @@ export type LanEvent =
   | { type: 'send_ok'; count: number; toDeviceId: string }
   | { type: 'send_fail'; reason: string }
   | { type: 'received_file'; transferId: string; fileName: string; localPath: string }
+  | { type: 'history'; items: ReturnType<typeof appendHistory> }
 
 export type Peer = {
   deviceId: string
@@ -55,6 +57,9 @@ export class LanSession {
   private pendingUploads = new Map<string, string>()
   private pendingOffers = new Map<string, PendingOffer>()
   private uploading = new Set<string>()
+  private confirmBatch: PendingOffer[] = []
+  private confirmTimer: NodeJS.Timeout | null = null
+  private confirming = false
 
   constructor(cfg: AppConfig, handlers: Handlers) {
     this.cfg = cfg
@@ -84,7 +89,9 @@ export class LanSession {
         this.handlers.onEvent({ type: 'connection', status: 'connected', host: hello.host })
         resolve()
       })
-      ws.on('message', (data) => this.onMessage(data.toString('utf8')))
+      ws.on('message', (data) => {
+        void this.onMessage(data.toString('utf8'))
+      })
       ws.on('close', () => {
         this.stopHeartbeat()
         this.handlers.onEvent({ type: 'connection', status: 'disconnected' })
@@ -98,19 +105,21 @@ export class LanSession {
 
   close() {
     this.stopHeartbeat()
+    if (this.confirmTimer) clearTimeout(this.confirmTimer)
     this.ws?.close()
     this.ws = null
   }
 
   sendChat(toDeviceId: string, text: string) {
     const messageId = randomUUID()
+    const ts = Date.now()
     this.send({
       type: 'chat',
       messageId,
       fromDeviceId: this.cfg.deviceId,
       toDeviceId,
       text,
-      ts: Date.now(),
+      ts,
     })
     this.handlers.onEvent({
       type: 'chat',
@@ -118,10 +127,20 @@ export class LanSession {
       fromDeviceId: this.cfg.deviceId,
       toDeviceId,
       text,
-      ts: Date.now(),
+      ts,
     })
+    const items = appendHistory({
+      kind: 'chat',
+      ts,
+      peerId: toDeviceId,
+      peerName: this.peerName(toDeviceId),
+      text,
+      direction: 'out',
+    })
+    this.handlers.onEvent({ type: 'history', items })
   }
 
+  /** Accept raw paths or pre-expanded entries; folders are walked recursively. */
   async sendFiles(filePaths: string[], toDeviceId: string) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       throw new Error('未连接服务器')
@@ -129,29 +148,38 @@ export class LanSession {
     if (!this.peers.has(toDeviceId)) {
       throw new Error('对方不在线')
     }
-    let sent = 0
-    for (const filePath of filePaths) {
-      if (!fs.existsSync(filePath)) continue
-      const st = fs.statSync(filePath)
-      if (!st.isFile()) continue
-      await this.offerAndUpload(filePath, toDeviceId)
-      sent++
+    const entries = expandFileEntries(filePaths)
+    if (!entries.length) {
+      throw new Error('没有可发送的文件（空文件夹？）')
     }
-    if (sent === 0) {
-      throw new Error('没有可发送的文件')
+    let sent = 0
+    for (const entry of entries) {
+      await this.offerAndUpload(entry, toDeviceId)
+      sent++
     }
     saveConfig({ lastSendToDeviceId: toDeviceId })
     this.handlers.onEvent({ type: 'send_ok', count: sent, toDeviceId })
+    const items = appendHistory({
+      kind: 'transfer',
+      ts: Date.now(),
+      peerId: toDeviceId,
+      peerName: this.peerName(toDeviceId),
+      direction: 'out',
+      fileName: entries.length === 1 ? entries[0].relativePath : `${entries.length} 个文件`,
+      count: sent,
+      status: 'ok',
+    })
+    this.handlers.onEvent({ type: 'history', items })
   }
 
-  async offerAndUpload(filePath: string, toDeviceId: string) {
-    const stat = fs.statSync(filePath)
+  async offerAndUpload(entry: FileEntry, toDeviceId: string) {
+    const stat = fs.statSync(entry.path)
     if (!stat.isFile()) {
-      throw new Error(`不是文件: ${filePath}`)
+      throw new Error(`不是文件: ${entry.path}`)
     }
     const transferId = randomUUID()
-    const fileName = path.basename(filePath)
-    this.pendingUploads.set(transferId, filePath)
+    const fileName = entry.relativePath || path.basename(entry.path)
+    this.pendingUploads.set(transferId, entry.path)
     this.send({
       type: 'transfer_offer',
       transferId,
@@ -195,6 +223,18 @@ export class LanSession {
         fileName: offer.fileName,
         localPath,
       })
+      const items = appendHistory({
+        kind: 'transfer',
+        ts: Date.now(),
+        peerId: offer.fromDeviceId,
+        peerName: this.peerName(offer.fromDeviceId),
+        direction: 'in',
+        fileName: offer.fileName,
+        localPath,
+        count: 1,
+        status: 'ok',
+      })
+      this.handlers.onEvent({ type: 'history', items })
     } catch (err) {
       this.handlers.onEvent({
         type: 'transfer_progress',
@@ -257,16 +297,29 @@ export class LanSession {
         this.handlers.onEvent({ type: 'presence', peers })
         break
       }
-      case 'chat':
-        this.handlers.onEvent({
-          type: 'chat',
+      case 'chat': {
+        const chat = {
+          type: 'chat' as const,
           messageId: String(msg.messageId),
           fromDeviceId: String(msg.fromDeviceId),
           toDeviceId: String(msg.toDeviceId),
           text: String(msg.text),
           ts: Number(msg.ts) || Date.now(),
-        })
+        }
+        this.handlers.onEvent(chat)
+        if (chat.fromDeviceId !== this.cfg.deviceId) {
+          const items = appendHistory({
+            kind: 'chat',
+            ts: chat.ts,
+            peerId: chat.fromDeviceId,
+            peerName: this.peerName(chat.fromDeviceId),
+            text: chat.text,
+            direction: 'in',
+          })
+          this.handlers.onEvent({ type: 'history', items })
+        }
         break
+      }
       case 'chat_fail':
         this.handlers.onEvent({
           type: 'chat_fail',
@@ -275,7 +328,7 @@ export class LanSession {
         })
         break
       case 'transfer_offer':
-        await this.onTransferOffer({
+        this.enqueueOffer({
           transferId: String(msg.transferId),
           fromDeviceId: String(msg.fromDeviceId),
           toDeviceId: String(msg.toDeviceId),
@@ -314,6 +367,78 @@ export class LanSession {
     }
   }
 
+  private enqueueOffer(offer: PendingOffer) {
+    this.pendingOffers.set(offer.transferId, offer)
+    this.handlers.onEvent({
+      type: 'transfer_offer',
+      transferId: offer.transferId,
+      fromDeviceId: offer.fromDeviceId,
+      fileName: offer.fileName,
+      fileSize: offer.fileSize,
+      mimeType: offer.mimeType,
+    })
+
+    if (this.cfg.receivePolicy === 'silent') {
+      void this.acceptTransfer(offer.transferId)
+      return
+    }
+
+    this.confirmBatch.push(offer)
+    if (this.confirmTimer) clearTimeout(this.confirmTimer)
+    this.confirmTimer = setTimeout(() => {
+      void this.flushConfirmBatch()
+    }, 450)
+  }
+
+  private async flushConfirmBatch() {
+    if (this.confirming) return
+    const batch = this.confirmBatch.splice(0)
+    if (!batch.length) return
+    this.confirming = true
+    try {
+      const win = BrowserWindow.getAllWindows()[0]
+      const fromName = this.peerName(batch[0].fromDeviceId)
+      const totalSize = batch.reduce((s, o) => s + o.fileSize, 0)
+      const preview =
+        batch.length === 1
+          ? batch[0].fileName
+          : batch
+              .slice(0, 5)
+              .map((o) => o.fileName)
+              .join('\n') + (batch.length > 5 ? `\n…共 ${batch.length} 个文件` : '')
+
+      const result = await dialog.showMessageBox(win!, {
+        type: 'question',
+        buttons: ['全部接收', '全部拒绝'],
+        defaultId: 0,
+        cancelId: 1,
+        title: 'LanPortal 文件接收',
+        message:
+          batch.length === 1
+            ? `收到文件：${batch[0].fileName}`
+            : `收到 ${batch.length} 个文件（来自 ${fromName}）`,
+        detail: `${preview}\n\n合计 ${formatSize(totalSize)}\n保存到：${resolveSaveDir()}`,
+      })
+
+      if (result.response === 0) {
+        for (const offer of batch) {
+          if (this.pendingOffers.has(offer.transferId)) {
+            await this.acceptTransfer(offer.transferId)
+          }
+        }
+      } else {
+        for (const offer of batch) {
+          this.rejectTransfer(offer.transferId)
+        }
+      }
+    } finally {
+      this.confirming = false
+      if (this.confirmBatch.length) {
+        void this.flushConfirmBatch()
+      }
+    }
+  }
+
   private async runUpload(transferId: string, filePath: string) {
     try {
       await uploadFile(this.httpBase, transferId, filePath)
@@ -333,40 +458,6 @@ export class LanSession {
       })
     } finally {
       this.uploading.delete(transferId)
-    }
-  }
-
-  private async onTransferOffer(offer: PendingOffer) {
-    this.pendingOffers.set(offer.transferId, offer)
-    this.handlers.onEvent({
-      type: 'transfer_offer',
-      transferId: offer.transferId,
-      fromDeviceId: offer.fromDeviceId,
-      fileName: offer.fileName,
-      fileSize: offer.fileSize,
-      mimeType: offer.mimeType,
-    })
-
-    if (this.cfg.receivePolicy === 'silent') {
-      await this.acceptTransfer(offer.transferId)
-      return
-    }
-
-    const win = BrowserWindow.getAllWindows()[0]
-    const fromName = this.peerName(offer.fromDeviceId)
-    const result = await dialog.showMessageBox(win!, {
-      type: 'question',
-      buttons: ['接收', '拒绝'],
-      defaultId: 0,
-      cancelId: 1,
-      title: 'LanPortal 文件接收',
-      message: `收到文件：${offer.fileName}`,
-      detail: `来自 ${fromName}，大小 ${formatSize(offer.fileSize)}\n保存到：${resolveSaveDir()}`,
-    })
-    if (result.response === 0) {
-      await this.acceptTransfer(offer.transferId)
-    } else {
-      this.rejectTransfer(offer.transferId)
     }
   }
 }

@@ -22,9 +22,12 @@ export type PreloadAPI = {
   acceptTransfer: (transferId: string) => Promise<void>
   rejectTransfer: (transferId: string) => Promise<void>
   writeClipboard: (text: string) => Promise<void>
-  startDrag: (filePath: string) => boolean
+  startDrag: (filePath: string | string[]) => boolean
   showItem: (filePath: string) => Promise<void>
   getVersion: () => Promise<string>
+  getHistory: () => Promise<unknown[]>
+  clearHistory: () => Promise<unknown[]>
+  expandEntries: (paths: string[]) => Promise<{ path: string; relativePath: string }[]>
   checkForUpdates: (baseUrl?: string) => Promise<{
     ok: boolean
     currentVersion: string
@@ -57,6 +60,7 @@ const api: PreloadAPI = {
   sendChat: (toDeviceId, text) => ipcRenderer.invoke('lan:send-chat', toDeviceId, text),
   sendFiles: (toDeviceId, filePaths) => ipcRenderer.invoke('transfer:send-files', filePaths, toDeviceId),
   expandPaths: (paths) => ipcRenderer.invoke('files:expand-paths', paths),
+  expandEntries: (paths) => ipcRenderer.invoke('files:expand-entries', paths),
   pickSaveDir: () => ipcRenderer.invoke('dialog:pick-save-dir'),
   reconnect: () => ipcRenderer.invoke('lan:reconnect'),
   offerFiles: (toDeviceId, filePaths) => ipcRenderer.invoke('transfer:send-files', filePaths, toDeviceId),
@@ -69,6 +73,8 @@ const api: PreloadAPI = {
   },
   showItem: (filePath) => ipcRenderer.invoke('shell:show-item', filePath),
   getVersion: () => ipcRenderer.invoke('app:get-version'),
+  getHistory: () => ipcRenderer.invoke('history:list'),
+  clearHistory: () => ipcRenderer.invoke('history:clear'),
   checkForUpdates: (baseUrl?: string) => ipcRenderer.invoke('app:check-updates', baseUrl),
   downloadUpdate: (setupUrl) => ipcRenderer.invoke('app:download-update', setupUrl),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),

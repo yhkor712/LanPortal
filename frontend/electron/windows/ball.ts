@@ -3,21 +3,27 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getConfig } from '../config'
 
-/** Floating orb diameter (px). */
-export const BALL_SIZE = 52
-/** Legacy aliases — orb is square. */
-export const CAP_THIN = BALL_SIZE
-export const CAP_LONG = BALL_SIZE
-export const BALL = BALL_SIZE
+/** Edge pill — thin side flush to screen edge (px). */
+export const CAP_THIN = 26
+/** Edge pill — long side along the edge (px). */
+export const CAP_LONG = 92
+/** Legacy alias. */
+export const BALL = CAP_THIN
+export const BALL_SIZE = CAP_THIN
 
-const EXPANDED_W = 360
-const EXPANDED_H = 520
-const OVERLAY_W = 360
-const OVERLAY_H = 320
+const EXPANDED_W = 380
+const EXPANDED_H = 560
+const OVERLAY_W = 380
+const OVERLAY_H = 340
 
 export type DockSide = 'left' | 'right'
-
 export type CapsuleSize = { width: number; height: number }
+
+export function pillSizeFor(size: 's' | 'm' | 'l' = 'm'): CapsuleSize {
+  if (size === 's') return { width: 22, height: 72 }
+  if (size === 'l') return { width: 30, height: 110 }
+  return { width: CAP_THIN, height: CAP_LONG }
+}
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(n, max))
@@ -33,7 +39,7 @@ function workAreaFor(win: BrowserWindow) {
 }
 
 export function capsuleSizeFor(_docked: DockSide): CapsuleSize {
-  return { width: CAP_THIN, height: CAP_LONG }
+  return pillSizeFor(getConfig().uiPillSize || 'm')
 }
 
 function nearestEdge(x: number, y: number, w: number, _h: number, workArea: Electron.Rectangle): DockSide {

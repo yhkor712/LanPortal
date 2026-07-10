@@ -8,8 +8,13 @@ import { createWriteStream, createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { getConfig } from './config'
 
+export type FileEntry = {
+  path: string
+  /** Relative path for folder trees, e.g. "Photos/a.jpg". Flat files use basename. */
+  relativePath: string
+}
+
 export function defaultSaveDir() {
-  // 使用 AppData，避免 Windows「受控文件夹访问」拦截 Documents 写入
   return path.join(app.getPath('userData'), 'received')
 }
 
@@ -30,21 +35,70 @@ export function ensureCacheDir() {
   fs.mkdirSync(resolveSaveDir(), { recursive: true })
 }
 
-function uniqueDestPath(dir: string, fileName: string) {
-  const safe = fileName.replace(/[<>:"/\\|?*]/g, '_') || 'file'
-  let dest = path.join(dir, safe)
-  if (!fs.existsSync(dest)) return dest
-  const ext = path.extname(safe)
-  const base = path.basename(safe, ext)
-  for (let i = 1; i < 1000; i++) {
-    dest = path.join(dir, `${base} (${i})${ext}`)
-    if (!fs.existsSync(dest)) return dest
-  }
-  return path.join(dir, `${Date.now()}-${safe}`)
+function sanitizeSegment(name: string) {
+  return name.replace(/[<>:"|?*\u0000-\u001f]/g, '_').replace(/^\.+$/, '_') || 'file'
 }
 
-export function expandFilePaths(paths: string[]): string[] {
-  const out: string[] = []
+/** Resolve destination under saveDir, creating nested folders for relative paths. */
+export function uniqueDestPath(dir: string, relativeName: string) {
+  const parts = relativeName
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((p) => p.trim())
+    .filter((p) => p && p !== '.' && p !== '..')
+    .map(sanitizeSegment)
+
+  if (!parts.length) parts.push('file')
+
+  const filePart = parts[parts.length - 1]
+  const subDir = parts.length > 1 ? path.join(dir, ...parts.slice(0, -1)) : dir
+  fs.mkdirSync(subDir, { recursive: true })
+
+  let dest = path.join(subDir, filePart)
+  if (!fs.existsSync(dest)) return dest
+
+  const ext = path.extname(filePart)
+  const base = path.basename(filePart, ext)
+  for (let i = 1; i < 1000; i++) {
+    dest = path.join(subDir, `${base} (${i})${ext}`)
+    if (!fs.existsSync(dest)) return dest
+  }
+  return path.join(subDir, `${Date.now()}-${filePart}`)
+}
+
+function walkDir(abs: string, rel: string, out: FileEntry[], depth: number) {
+  if (depth > 32) return
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(abs, { withFileTypes: true })
+  } catch {
+    return
+  }
+  for (const ent of entries) {
+    if (ent.name === '.' || ent.name === '..') continue
+    const childAbs = path.join(abs, ent.name)
+    const childRel = rel ? `${rel}/${ent.name}` : ent.name
+    try {
+      if (ent.isDirectory()) {
+        walkDir(childAbs, childRel.replace(/\\/g, '/'), out, depth + 1)
+      } else if (ent.isFile()) {
+        out.push({ path: childAbs, relativePath: childRel.replace(/\\/g, '/') })
+      } else if (ent.isSymbolicLink()) {
+        const st = fs.statSync(childAbs)
+        if (st.isFile()) out.push({ path: childAbs, relativePath: childRel.replace(/\\/g, '/') })
+        else if (st.isDirectory()) walkDir(childAbs, childRel.replace(/\\/g, '/'), out, depth + 1)
+      }
+    } catch {
+      /* skip unreadable */
+    }
+  }
+}
+
+/** Expand files and folders (recursive) into flat entries with relative paths. */
+export function expandFileEntries(paths: string[]): FileEntry[] {
+  const out: FileEntry[] = []
+  const seen = new Set<string>()
+
   for (const p of paths) {
     if (!p || !fs.existsSync(p)) continue
     let st: fs.Stats
@@ -54,14 +108,23 @@ export function expandFilePaths(paths: string[]): string[] {
       continue
     }
     if (st.isDirectory()) {
-      for (const ent of fs.readdirSync(p, { withFileTypes: true })) {
-        if (ent.isFile()) out.push(path.join(p, ent.name))
-      }
+      walkDir(p, path.basename(p), out, 0)
     } else if (st.isFile()) {
-      out.push(p)
+      out.push({ path: p, relativePath: path.basename(p) })
     }
   }
-  return out
+
+  return out.filter((e) => {
+    const key = e.path.toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** @deprecated Prefer expandFileEntries — kept for absolute-path callers. */
+export function expandFilePaths(paths: string[]): string[] {
+  return expandFileEntries(paths).map((e) => e.path)
 }
 
 export function uploadFile(httpBase: string, transferId: string, filePath: string): Promise<void> {
