@@ -105,7 +105,7 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
         </label>
         <div className="row" style={{ marginTop: 0 }}>
           <button type="button" className="ghost" onClick={() => void window.lanportal.resetBallPosition()}>
-            找回悬浮条
+            找回悬浮球
           </button>
         </div>
       </section>

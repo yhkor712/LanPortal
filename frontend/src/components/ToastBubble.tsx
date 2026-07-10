@@ -11,6 +11,7 @@ type Props = {
   onShowItem?: () => void
   onDragFile?: (e: { preventDefault: () => void }) => void
   onClearFile?: () => void
+  onOpenPanel?: () => void
 }
 
 export default function ToastBubble({
@@ -22,13 +23,29 @@ export default function ToastBubble({
   onShowItem,
   onDragFile,
   onClearFile,
+  onOpenPanel,
 }: Props) {
+  if (kind === 'chat') {
+    return (
+      <div className="toast toast-chat chat-bubble" role="status">
+        <button type="button" className="chat-bubble-close" aria-label="关闭" onClick={onClose}>
+          ×
+        </button>
+        <button type="button" className="chat-bubble-body" onClick={() => void onCopy()} title="点击复制">
+          <span className="chat-bubble-text">{text}</span>
+          <span className="chat-bubble-hint">点击复制</span>
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className={`toast toast-${kind}`}>
       <div className="toast-text">{text}</div>
-      {kind === 'file' && <div className="toast-hint">按住胶囊条或下方按钮，拖到桌面/文件夹</div>}
+      {kind === 'file' && (
+        <div className="toast-hint">按住下方按钮拖到桌面 / 文件夹；也可点开面板继续操作</div>
+      )}
       <div className="toast-actions">
-        {kind === 'chat' && <button onClick={onCopy}>复制</button>}
         {kind === 'file' && onDragFile && (
           <button
             className="toast-drag"
@@ -40,8 +57,13 @@ export default function ToastBubble({
             按住拖出
           </button>
         )}
+        {kind === 'file' && onOpenPanel && (
+          <button onClick={onOpenPanel}>打开面板</button>
+        )}
         {kind === 'file' && filePath && onShowItem && (
-          <button onClick={onShowItem}>打开位置</button>
+          <button className="ghost" onClick={onShowItem}>
+            打开位置
+          </button>
         )}
         {kind === 'file' && onClearFile && (
           <button className="ghost" onClick={onClearFile}>

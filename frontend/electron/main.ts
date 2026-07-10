@@ -85,7 +85,7 @@ function createTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       {
-        label: '显示悬浮条',
+        label: '显示悬浮球',
         click: () => {
           mainWindow?.show()
           mainWindow?.focus()
@@ -96,7 +96,7 @@ function createTray() {
         click: () => toggleExpand(),
       },
       {
-        label: '重置悬浮条位置',
+        label: '重置悬浮球位置',
         click: () => {
           if (!mainWindow || expanded) return
           const pos = defaultBallPosition()

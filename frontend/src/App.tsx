@@ -299,7 +299,7 @@ export default function App() {
                     ↑
                   </div>
                   <div className="drop-title">拖入文件发送</div>
-                  <div className="drop-hint">也可直接拖到边缘悬浮条，快速发给在线设备</div>
+                  <div className="drop-hint">也可直接拖到边缘悬浮球，快速发给在线设备</div>
                 </>
               )}
             </div>

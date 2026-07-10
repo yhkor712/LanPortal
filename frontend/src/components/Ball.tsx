@@ -122,16 +122,11 @@ export default function Ball({
     [onNotify],
   )
 
+  // Orb always supports click-to-expand + drag-to-move.
+  // File drag-out lives on the toast / panel — never hijack the orb press.
   const onBallMouseDown = useCallback(
     (e: React.MouseEvent) => {
       if (e.button !== 0 || fileDragOver) return
-
-      // File present: start native drag-out immediately (like Explorer).
-      if (receivedFile?.localPath) {
-        beginFileDrag(receivedFile.localPath, e)
-        return
-      }
-
       dragRef.current = {
         active: true,
         moved: false,
@@ -141,12 +136,12 @@ export default function Ball({
         lastY: e.screenY,
       }
     },
-    [beginFileDrag, fileDragOver, receivedFile],
+    [fileDragOver],
   )
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
-      if (!dragRef.current.active || receivedFile) return
+      if (!dragRef.current.active) return
       const totalDx = e.screenX - dragRef.current.startX
       const totalDy = e.screenY - dragRef.current.startY
       if (!dragRef.current.moved && Math.hypot(totalDx, totalDy) > DRAG_THRESHOLD) {
@@ -180,7 +175,7 @@ export default function Ball({
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-  }, [onClick, receivedFile])
+  }, [onClick])
 
   const onHitEnter = useCallback(() => {
     hitRef.current = true
@@ -204,6 +199,10 @@ export default function Ball({
     }
     if (!hitRef.current) setPassthrough(true)
   }, [hasOverlay, setPassthrough])
+
+  const title = receivedFile
+    ? `已收到 ${receivedFile.fileName} · 点击展开 · 在气泡中拖出`
+    : '拖动换边 · 点击展开'
 
   return (
     <div
@@ -231,25 +230,24 @@ export default function Ball({
       }}
     >
       <div
-        className={`capsule ${status} ${receivedFile ? 'has-file' : ''} ${dragging ? 'dragging' : ''}`}
-        title={
-          receivedFile
-            ? `按住拖出 ${receivedFile.fileName}`
-            : '拖到另一侧可换边 · 上下滑动 · 点击展开'
-        }
+        className={`orb ${status} ${receivedFile ? 'has-file' : ''} ${dragging ? 'dragging' : ''} ${fileDragOver ? 'drop-ready' : ''}`}
+        title={title}
         onMouseDown={onBallMouseDown}
         onMouseEnter={onHitEnter}
         onMouseLeave={onHitLeave}
       >
-        <div className="capsule-core">
-          {fileDragOver ? (
-            <span className="file-label">+</span>
-          ) : receivedFile ? (
-            <span className="file-label">{extLabel(receivedFile.fileName)}</span>
-          ) : (
-            <span className="capsule-bar" />
-          )}
-        </div>
+        <span className="orb-glow" aria-hidden />
+        <span className="orb-core" aria-hidden />
+        <span className="orb-shine" aria-hidden />
+        {fileDragOver ? (
+          <span className="orb-glyph">+</span>
+        ) : receivedFile ? (
+          <span className="orb-glyph file">{extLabel(receivedFile.fileName)}</span>
+        ) : (
+          <span className="orb-glyph brand">LP</span>
+        )}
+        <span className={`orb-ring ${status}`} aria-hidden />
+        {receivedFile && <span className="orb-badge" aria-hidden />}
       </div>
 
       {pickPaths && (
@@ -284,7 +282,7 @@ export default function Ball({
       )}
 
       {toast && !pickPaths && (
-        <div onMouseEnter={onHitEnter} onMouseLeave={onHitLeave}>
+        <div className="toast-anchor" onMouseEnter={onHitEnter} onMouseLeave={onHitLeave}>
           <ToastBubble
             text={toast.text}
             kind={toast.kind}
@@ -314,6 +312,14 @@ export default function Ball({
                 : undefined
             }
             onClose={onClearToast}
+            onOpenPanel={
+              toast.kind === 'file'
+                ? () => {
+                    onClearToast()
+                    onClick()
+                  }
+                : undefined
+            }
           />
         </div>
       )}

@@ -3,17 +3,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getConfig } from '../config'
 
-/** Thin side of the edge capsule (px). */
-export const CAP_THIN = 36
-/** Long side of the edge capsule (px). */
-export const CAP_LONG = 100
-/** Legacy alias used by callers that still expect BALL size. */
-export const BALL = CAP_THIN
+/** Floating orb diameter (px). */
+export const BALL_SIZE = 58
+/** Legacy aliases — orb is square. */
+export const CAP_THIN = BALL_SIZE
+export const CAP_LONG = BALL_SIZE
+export const BALL = BALL_SIZE
 
 const EXPANDED_W = 360
 const EXPANDED_H = 520
-const OVERLAY_W = 320
-const OVERLAY_H = 260
+const OVERLAY_W = 340
+const OVERLAY_H = 280
 
 export type DockSide = 'left' | 'right'
 
