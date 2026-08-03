@@ -1,31 +1,31 @@
 {
     "app":  {
-                "version":  "0.2.13",
-                "setup":  "app/LanPortal-Setup-0.2.13.exe",
-                "portable":  "app/LanPortal-Portable-0.2.13.exe",
+                "version":  "0.2.14",
+                "setup":  "app/LanPortal-Setup-0.2.14.exe",
+                "portable":  "app/LanPortal-Portable-0.2.14.exe",
                 "releasedAt":  "2026-08-03",
-                "notes":  "fix UI expand/collapse stretch flash and boot ghost template"
+                "notes":  "User/device/groups, room PIN, transfer token, large-file resume"
             },
     "server":  {
-                   "version":  "0.2.13",
-                   "file":  "server/lanportal-server-0.2.13-windows-amd64.exe",
+                   "version":  "0.2.14",
+                   "file":  "server/lanportal-server-0.2.14-windows-amd64.exe",
                    "releasedAt":  "2026-08-03",
                    "platforms":  {
                                      "windows-amd64":  {
                                                            "label":  "Windows x64",
-                                                           "file":  "server/lanportal-server-0.2.13-windows-amd64.exe"
+                                                           "file":  "server/lanportal-server-0.2.14-windows-amd64.exe"
                                                        },
                                      "darwin-arm64":  {
                                                           "label":  "macOS Apple Silicon",
-                                                          "file":  "server/lanportal-server-0.2.13-darwin-arm64"
+                                                          "file":  "server/lanportal-server-0.2.14-darwin-arm64"
                                                       },
                                      "darwin-amd64":  {
                                                           "label":  "macOS Intel",
-                                                          "file":  "server/lanportal-server-0.2.13-darwin-amd64"
+                                                          "file":  "server/lanportal-server-0.2.14-darwin-amd64"
                                                       },
                                      "linux-arm64":  {
-                                                           "label":  "Raspberry Pi / Linux ARM64",
-                                                         "file":  "server/lanportal-server-0.2.13-linux-arm64"
+                                                         "label":  "Raspberry Pi / Linux ARM64",
+                                                         "file":  "server/lanportal-server-0.2.14-linux-arm64"
                                                      }
                                  }
                }
