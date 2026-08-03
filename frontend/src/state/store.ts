@@ -28,10 +28,22 @@ export type Peer = {
 
 export type ChatMessage = {
   messageId: string
+  peerUserId: string
+  fromUserId: string
   fromDeviceId: string
-  toDeviceId: string
+  toDeviceId?: string
   text: string
   ts: number
+  direction: 'in' | 'out'
+  status?: 'sent' | 'failed' | 'pending'
+}
+
+export type ChatThread = {
+  peerUserId: string
+  peerName: string
+  updatedAt: number
+  lastText: string
+  unread: number
 }
 
 export type ReceivedFile = {
@@ -97,6 +109,8 @@ export type AppState = {
   users: UserPresence[]
   groups: GroupInfo[]
   messages: ChatMessage[]
+  chatThreads: ChatThread[]
+  activePeerUserId: string
   connection: {
     status: 'connecting' | 'connected' | 'error' | 'disconnected'
     message?: string
@@ -117,6 +131,8 @@ export const initialState: AppState = {
   users: [],
   groups: [],
   messages: [],
+  chatThreads: [],
+  activePeerUserId: '',
   connection: { status: 'disconnected' },
   config: {},
   receivedFiles: [],

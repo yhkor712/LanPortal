@@ -23,6 +23,12 @@ import { getConfig, saveConfig, type AppConfig } from './config'
 import { ensureCacheDir, expandFilePaths, expandFileEntries } from './transfer'
 import { checkForUpdates, downloadAndInstallUpdate } from './update'
 import { loadHistory, clearHistory } from './history'
+import {
+  clearThread,
+  getMessages,
+  listThreads,
+  markThreadRead,
+} from './chatStore'
 
 // Windows: keep transparent windows from painting an opaque white sheet when blurred.
 if (process.platform === 'win32') {
@@ -338,6 +344,18 @@ function registerIpc() {
 
   ipcMain.handle('lan:send-chat', (_e, toDeviceId: string, text: string) => {
     session?.sendChat(toDeviceId, text)
+  })
+  ipcMain.handle('chat:listThreads', () => listThreads())
+  ipcMain.handle('chat:getMessages', (_e, peerUserId: string) => getMessages(String(peerUserId || '')))
+  ipcMain.handle('chat:clearThread', (_e, peerUserId: string) => clearThread(String(peerUserId || '')))
+  ipcMain.handle('chat:markRead', (_e, peerUserId: string) => markThreadRead(String(peerUserId || '')))
+  ipcMain.handle('chat:send', (_e, peerUserId: string, text: string) => {
+    if (!session) return { ok: false, reason: 'no_session' }
+    return session.sendChatToUser(String(peerUserId || ''), String(text || ''))
+  })
+  ipcMain.handle('chat:retry', (_e, peerUserId: string, messageId: string) => {
+    if (!session) return { ok: false, reason: 'no_session' }
+    return session.retryChat(String(peerUserId || ''), String(messageId || ''))
   })
 
   ipcMain.handle('lan:reconnect', async () => {

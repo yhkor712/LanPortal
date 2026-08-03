@@ -128,7 +128,9 @@ frontend/
 │   ├── transfer.ts             # HTTP 上传/下载、保存路径
 │   ├── discovery.ts            # UDP 广播发现
 │   ├── config.ts               # 用户配置读写 config.json
-│   ├── history.ts              # 本地收发历史
+│   ├── history.ts              # 本地收发历史（摘要流水）
+│   ├── chatStore.ts            # 按 userId 的会话线程（chats.json）
+│   ├── chatHelpers.ts          # 会话裁剪/分组纯函数
 │   ├── update.ts               # 检查 /api/latest、下载安装
 │   └── windows/ball.ts         # 悬浮球窗口几何/展开/吸附
 ├── src/                        # Renderer 进程（纯 UI，无网络直连）
@@ -136,7 +138,8 @@ frontend/
 │   ├── state/store.ts          # 共享类型与初始状态
 │   ├── components/
 │   │   ├── Ball.tsx            # 悬浮球 UI
-│   │   ├── Chat.tsx            # 文字聊天
+│   │   ├── Chat.tsx            # 会话列表 + 历史气泡
+
 │   │   ├── PeerList.tsx        # 在线设备列表
 │   │   ├── FileReceiveCard.tsx # 入站文件确认
 │   │   ├── ReceiveHistory.tsx  # 接收历史
@@ -156,6 +159,7 @@ frontend/
 |------|------|
 | `config.json` | `electron/config.ts` |
 | `history.json` | `electron/history.ts` |
+| `chats.json` | `electron/chatStore.ts`（按 peerUserId 的会话线程） |
 | `received/` | `electron/transfer.ts`（默认接收目录） |
 
 ### `downloader/` — 更新服务
@@ -198,9 +202,10 @@ downloader/
 | `ui:toggle-expand`, `ui:expand`, `ui:collapse` | invoke | 面板展开/收起 |
 | `ball:move-by`, `ball:snap`, `ball:set-overlay` | invoke | 悬浮球窗口控制 |
 | `lan:send-chat`, `lan:reconnect` | invoke | 服务器通信 |
+| `chat:listThreads`, `chat:getMessages`, `chat:send`, `chat:retry`, `chat:markRead`, `chat:clearThread` | invoke | 会话历史 |
 | `transfer:send-files`, `transfer:accept`, `transfer:reject` | invoke | 文件传输 |
 | `files:expand-paths`, `files:dropped` | invoke | 路径/拖放处理 |
-| `history:list`, `history:clear` | invoke | 本地历史 |
+| `history:list`, `history:clear` | invoke | 本地历史摘要 |
 | `dialog:pick-save-dir`, `dialog:confirm-transfer` | invoke | 原生对话框 |
 | `clipboard:write`, `shell:show-item` | invoke | 系统集成 |
 | `drag:prepare`, `drag:start` | sync on | 原生拖出文件 |
@@ -245,7 +250,7 @@ downloader/
 | 下载页 | `downloader/static/index.html` → `downloader/app.py` |
 | 服务端配置/端口 | `backend/internal/config/config.go` → `backend/README.md` |
 | 在线列表/心跳 | `backend/internal/hub/` → `frontend/electron/session.ts` → `frontend/src/components/PeerList.tsx` |
-| 聊天功能 | `frontend/electron/session.ts` → `frontend/src/components/Chat.tsx` |
+| 聊天功能 | `frontend/electron/chatStore.ts` → `session.ts` → `Chat.tsx` |
 | 接收历史 | `frontend/electron/history.ts` → `frontend/src/components/ReceiveHistory.tsx` |
 | Preload API 类型 | `frontend/electron/preload.ts` → `frontend/src/vite-env.d.ts` |
 

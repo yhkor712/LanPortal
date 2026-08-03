@@ -7,7 +7,7 @@ import PeerList, { type Target } from './components/PeerList'
 import ReceiveHistory from './components/ReceiveHistory'
 import Settings from './components/Settings'
 import ToastBubble from './components/ToastBubble'
-import type { AppConfig, AppState, ChatMessage, HistoryItem, ReceivedFile } from './state/store'
+import type { AppConfig, AppState, ChatMessage, ChatThread, HistoryItem, ReceivedFile } from './state/store'
 import { initialState } from './state/store'
 import './app.css'
 import './components/fileReceive.css'
@@ -64,16 +64,39 @@ export default function App() {
   const [dragLocked, setDragLocked] = useState(false)
   const toastSeq = useRef(0)
   const timersRef = useRef<Map<string, number>>(new Map())
+  const activePeerRef = useRef('')
 
   // Newest toast is appended last → rendered at the bottom of the stack.
   const pushToast = useCallback((next: Omit<BallToast, 'id'> & { id?: string }) => {
     const id = next.id || `t${Date.now()}-${toastSeq.current++}`
     setToasts((list) => {
       const withoutDup = list.filter((t) => t.id !== id)
-      return [...withoutDup, { id, text: next.text, kind: next.kind, filePath: next.filePath }].slice(
-        -MAX_TOASTS,
-      )
+      return [
+        ...withoutDup,
+        {
+          id,
+          text: next.text,
+          kind: next.kind,
+          filePath: next.filePath,
+          peerUserId: next.peerUserId,
+        },
+      ].slice(-MAX_TOASTS)
     })
+  }, [])
+
+  const selectChatThread = useCallback(async (peerUserId: string) => {
+    if (!peerUserId) return
+    activePeerRef.current = peerUserId
+    const [messages, threads] = await Promise.all([
+      window.lanportal.getChatMessages(peerUserId),
+      window.lanportal.markChatRead(peerUserId),
+    ])
+    setState((s) => ({
+      ...s,
+      activePeerUserId: peerUserId,
+      messages: messages as ChatMessage[],
+      chatThreads: threads as ChatThread[],
+    }))
   }, [])
 
   // Play the exit animation, then drop the toast (and its received-file, if any).
@@ -109,6 +132,9 @@ export default function App() {
     })
     void window.lanportal.getHistory().then((items) => {
       setState((s) => ({ ...s, history: items as HistoryItem[] }))
+    })
+    void window.lanportal.listChatThreads().then((threads) => {
+      setState((s) => ({ ...s, chatThreads: threads as ChatThread[] }))
     })
 
     return window.lanportal.onEvent((raw) => {
@@ -151,20 +177,50 @@ export default function App() {
             displayName: String(evt.displayName || s.displayName),
           }))
           break
-        case 'chat': {
-          const msg: ChatMessage = {
-            messageId: String(evt.messageId),
-            fromDeviceId: String(evt.fromDeviceId),
-            toDeviceId: String(evt.toDeviceId),
-            text: String(evt.text),
-            ts: Number(evt.ts),
-          }
+        case 'chat_threads': {
+          setState((s) => ({ ...s, chatThreads: (evt.threads as ChatThread[]) || [] }))
+          break
+        }
+        case 'chat_message': {
+          const message = evt.message as ChatMessage
+          const threads = (evt.threads as ChatThread[]) || []
+          const viewing =
+            !!message && message.peerUserId === activePeerRef.current
           setState((s) => {
-            if (msg.fromDeviceId !== s.deviceId && msg.text.length <= 120) {
-              pushToast({ id: msg.messageId, text: msg.text, kind: 'chat' })
+            if (!viewing) {
+              return { ...s, chatThreads: threads.length ? threads : s.chatThreads }
             }
-            return { ...s, messages: [...s.messages, msg].slice(-200) }
+            const exists = s.messages.some((m) => m.messageId === message.messageId)
+            const messages = exists
+              ? s.messages.map((m) => (m.messageId === message.messageId ? message : m))
+              : [...s.messages, message]
+            return { ...s, messages, chatThreads: threads.length ? threads : s.chatThreads }
           })
+          if (viewing && message.direction === 'in') {
+            void window.lanportal.markChatRead(message.peerUserId).then((nextThreads) => {
+              setState((cur) => ({ ...cur, chatThreads: nextThreads as ChatThread[] }))
+            })
+          }
+          break
+        }
+        case 'chat': {
+          const text = String(evt.text || '')
+          const fromDeviceId = String(evt.fromDeviceId || '')
+          const messageId = String(evt.messageId || '')
+          const peerUserId = String(evt.peerUserId || '')
+          setState((s) => {
+            if (fromDeviceId !== s.deviceId && text.length <= 120) {
+              pushToast({ id: messageId, text, kind: 'chat', peerUserId })
+            }
+            return s
+          })
+          break
+        }
+        case 'chat_fail': {
+          // status updates arrive via chat_message; toast briefly for offline send
+          if (String(evt.reason) === 'offline') {
+            pushToast({ text: '对方离线，消息未送达', kind: 'chat' })
+          }
           break
         }
         case 'history':
@@ -306,6 +362,29 @@ export default function App() {
       setSelectedTarget({ kind: 'device', deviceId: others[0].deviceId, label: others[0].displayName })
     }
   }, [others, selectedTarget, state.users, state.userId, state.deviceId])
+
+  // Keep chat thread aligned with the selected peer (or restore last thread).
+  useEffect(() => {
+    if (state.activePeerUserId) return
+    if (selectedTarget?.kind === 'user') {
+      void selectChatThread(selectedTarget.userId)
+      return
+    }
+    if (selectedTarget?.kind === 'device') {
+      const peer = state.peers.find((p) => p.deviceId === selectedTarget.deviceId)
+      void selectChatThread(peer?.userId || selectedTarget.deviceId)
+      return
+    }
+    if (state.chatThreads[0]) {
+      void selectChatThread(state.chatThreads[0].peerUserId)
+    }
+  }, [
+    selectedTarget,
+    state.activePeerUserId,
+    state.chatThreads,
+    state.peers,
+    selectChatThread,
+  ])
 
   const onBallClick = async () => {
     await window.lanportal.toggleExpand()
@@ -481,7 +560,14 @@ export default function App() {
             kind="chat"
             leaving={t.leaving}
             onCopy={async () => {
-              await window.lanportal.writeClipboard(t.text)
+              if (t.peerUserId) {
+                setExpanded(true)
+                setTab('chat')
+                void window.lanportal.expand()
+                await selectChatThread(t.peerUserId)
+              } else {
+                await window.lanportal.writeClipboard(t.text)
+              }
               dismissToast(t.id)
             }}
             onClose={() => dismissToast(t.id)}
@@ -494,13 +580,19 @@ export default function App() {
             peers={state.peers}
             users={state.users}
             groups={state.groups}
+            threads={state.chatThreads}
+            activePeerUserId={state.activePeerUserId}
+            onSelectThread={(peerUserId) => void selectChatThread(peerUserId)}
             selected={selectedTarget}
-            onSelect={setSelectedTarget}
+            onSelectPeer={setSelectedTarget}
             messages={state.messages}
             selfId={state.deviceId}
             selfUserId={state.userId}
-            onSend={async (text, toDeviceId) => {
-              await window.lanportal.sendChat(toDeviceId, text)
+            onSend={async (text, peerUserId) => {
+              await window.lanportal.sendChatToUser(peerUserId, text)
+            }}
+            onRetry={async (peerUserId, messageId) => {
+              await window.lanportal.retryChat(peerUserId, messageId)
             }}
           />
         )}

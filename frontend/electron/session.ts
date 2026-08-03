@@ -15,6 +15,15 @@ import {
   type FileEntry,
 } from './transfer'
 import { appendHistory } from './history'
+import {
+  appendChatMessage,
+  getMessages,
+  listThreads,
+  syncThreadNames,
+  updateMessageStatus,
+  type ChatMsg,
+  type ChatThread,
+} from './chatStore'
 import os from 'node:os'
 
 export type DeviceInfo = {
@@ -49,8 +58,10 @@ export type LanEvent =
   | { type: 'connection'; status: 'connecting' | 'connected' | 'error' | 'disconnected'; message?: string; host?: string }
   | { type: 'presence'; peers: Peer[]; users: UserPresence[]; groups: GroupInfo[] }
   | { type: 'register_ok'; userId: string; displayName: string; deviceName: string }
-  | { type: 'chat'; messageId: string; fromDeviceId: string; toDeviceId: string; text: string; ts: number }
+  | { type: 'chat'; messageId: string; fromDeviceId: string; toDeviceId: string; text: string; ts: number; peerUserId?: string; fromUserId?: string; status?: ChatMsg['status'] }
   | { type: 'chat_fail'; messageId: string; reason: string }
+  | { type: 'chat_threads'; threads: ChatThread[] }
+  | { type: 'chat_message'; message: ChatMsg; threads: ChatThread[] }
   | {
       type: 'transfer_offer'
       transferId: string
@@ -213,33 +224,117 @@ export class LanSession {
   }
 
   sendChat(toDeviceId: string, text: string) {
+    const peer = this.peers.get(toDeviceId)
+    const peerUserId = peer?.userId || toDeviceId
+    void this.sendChatToUser(peerUserId, text)
+  }
+
+  /** Send chat keyed by peer userId; delivers to any online device of that user. */
+  sendChatToUser(peerUserId: string, text: string): { ok: boolean; reason?: string; messageId?: string } {
+    const trimmed = text.trim()
+    if (!trimmed) return { ok: false, reason: 'empty' }
+
+    const dest = this.resolveOnlineDeviceForUser(peerUserId)
     const messageId = randomUUID()
     const ts = Date.now()
+    const peerName = this.userName(peerUserId)
+    const status: ChatMsg['status'] = dest ? 'sent' : 'failed'
+
+    const { threads, message } = appendChatMessage(
+      {
+        messageId,
+        peerUserId,
+        fromUserId: this.userId || this.cfg.userId || '',
+        fromDeviceId: this.cfg.deviceId,
+        toDeviceId: dest?.deviceId,
+        text: trimmed,
+        ts,
+        direction: 'out',
+        status,
+      },
+      { peerName },
+    )
+
+    this.handlers.onEvent({ type: 'chat_message', message, threads })
+    this.handlers.onEvent({ type: 'chat_threads', threads })
+
+    if (!dest) {
+      this.handlers.onEvent({
+        type: 'chat_fail',
+        messageId,
+        reason: 'offline',
+      })
+      return { ok: false, reason: 'offline', messageId }
+    }
+
     this.send({
       type: 'chat',
       messageId,
       fromDeviceId: this.cfg.deviceId,
-      toDeviceId,
-      text,
+      fromUserId: this.userId || this.cfg.userId || '',
+      toDeviceId: dest.deviceId,
+      text: trimmed,
       ts,
     })
-    this.handlers.onEvent({
-      type: 'chat',
-      messageId,
-      fromDeviceId: this.cfg.deviceId,
-      toDeviceId,
-      text,
-      ts,
-    })
+
     const items = appendHistory({
       kind: 'chat',
       ts,
-      peerId: toDeviceId,
-      peerName: this.peerName(toDeviceId),
-      text,
+      peerId: peerUserId,
+      peerName,
+      text: trimmed,
       direction: 'out',
     })
     this.handlers.onEvent({ type: 'history', items })
+    return { ok: true, messageId }
+  }
+
+  retryChat(peerUserId: string, messageId: string): { ok: boolean; reason?: string } {
+    const msg = getMessages(peerUserId).find((m) => m.messageId === messageId)
+    if (!msg || msg.direction !== 'out') return { ok: false, reason: 'not_found' }
+    const dest = this.resolveOnlineDeviceForUser(peerUserId)
+    if (!dest) {
+      updateMessageStatus(peerUserId, messageId, 'failed')
+      this.handlers.onEvent({ type: 'chat_threads', threads: listThreads() })
+      return { ok: false, reason: 'offline' }
+    }
+    const updated = updateMessageStatus(peerUserId, messageId, 'sent')
+    this.send({
+      type: 'chat',
+      messageId: msg.messageId,
+      fromDeviceId: this.cfg.deviceId,
+      fromUserId: this.userId || this.cfg.userId || '',
+      toDeviceId: dest.deviceId,
+      text: msg.text,
+      ts: msg.ts,
+    })
+    const threads = listThreads()
+    this.handlers.onEvent({ type: 'chat_threads', threads })
+    if (updated) {
+      this.handlers.onEvent({
+        type: 'chat_message',
+        message: { ...updated, toDeviceId: dest.deviceId },
+        threads,
+      })
+    }
+    return { ok: true }
+  }
+
+  private resolveOnlineDeviceForUser(peerUserId: string): Peer | undefined {
+    const user = this.users.find((u) => u.userId === peerUserId)
+    if (user?.devices.length) {
+      const other = user.devices.find((d) => d.deviceId !== this.cfg.deviceId) || user.devices[0]
+      return this.peers.get(other.deviceId)
+    }
+    // fallback: peerUserId might still be a deviceId
+    return this.peers.get(peerUserId)
+  }
+
+  private userName(userId: string) {
+    const u = this.users.find((x) => x.userId === userId)
+    if (u?.displayName) return u.displayName
+    const peer = [...this.peers.values()].find((p) => p.userId === userId || p.deviceId === userId)
+    return peer?.displayName || userId.slice(0, 8)
   }
 
   createGroup(name: string) {
@@ -607,38 +702,95 @@ export class LanSession {
           users: this.users,
           groups: this.groups,
         })
+        const nameByUserId: Record<string, string> = {}
+        for (const u of this.users) nameByUserId[u.userId] = u.displayName
+        for (const p of peers) {
+          if (p.userId && p.displayName) nameByUserId[p.userId] = p.displayName
+          if (p.displayName) nameByUserId[p.deviceId] = p.displayName
+        }
+        const threads = syncThreadNames(nameByUserId)
+        this.handlers.onEvent({ type: 'chat_threads', threads })
         break
       }
       case 'chat': {
-        const chat = {
-          type: 'chat' as const,
-          messageId: String(msg.messageId),
-          fromDeviceId: String(msg.fromDeviceId),
-          toDeviceId: String(msg.toDeviceId),
-          text: String(msg.text),
-          ts: Number(msg.ts) || Date.now(),
+        const messageId = String(msg.messageId)
+        const fromDeviceId = String(msg.fromDeviceId)
+        const toDeviceId = String(msg.toDeviceId)
+        const text = String(msg.text)
+        const ts = Number(msg.ts) || Date.now()
+        const fromUserId =
+          String(msg.fromUserId || '') ||
+          this.peers.get(fromDeviceId)?.userId ||
+          fromDeviceId
+        const isSelf = fromDeviceId === this.cfg.deviceId
+        const peerUserId = isSelf
+          ? this.peers.get(toDeviceId)?.userId || toDeviceId
+          : fromUserId
+        const peerName = this.userName(peerUserId)
+
+        if (isSelf) {
+          // Outbound already persisted locally; ignore echo (de-dupe also covers this).
+          break
         }
-        this.handlers.onEvent(chat)
-        if (chat.fromDeviceId !== this.cfg.deviceId) {
-          const items = appendHistory({
-            kind: 'chat',
-            ts: chat.ts,
-            peerId: chat.fromDeviceId,
-            peerName: this.peerName(chat.fromDeviceId),
-            text: chat.text,
+
+        const { threads, message } = appendChatMessage(
+          {
+            messageId,
+            peerUserId,
+            fromUserId,
+            fromDeviceId,
+            toDeviceId,
+            text,
+            ts,
             direction: 'in',
-          })
-          this.handlers.onEvent({ type: 'history', items })
-        }
+            status: 'sent',
+          },
+          { bumpUnread: true, peerName },
+        )
+        this.handlers.onEvent({
+          type: 'chat',
+          messageId,
+          fromDeviceId,
+          toDeviceId,
+          text,
+          ts,
+          peerUserId,
+          fromUserId,
+          status: 'sent',
+        })
+        this.handlers.onEvent({ type: 'chat_message', message, threads })
+        this.handlers.onEvent({ type: 'chat_threads', threads })
+        const items = appendHistory({
+          kind: 'chat',
+          ts,
+          peerId: peerUserId,
+          peerName,
+          text,
+          direction: 'in',
+        })
+        this.handlers.onEvent({ type: 'history', items })
         break
       }
-      case 'chat_fail':
-        this.handlers.onEvent({
-          type: 'chat_fail',
-          messageId: String(msg.messageId),
-          reason: String(msg.reason),
-        })
+      case 'chat_fail': {
+        const messageId = String(msg.messageId)
+        const reason = String(msg.reason)
+        // Best-effort: mark failed in any thread that owns this messageId.
+        const threads = listThreads()
+        for (const t of threads) {
+          const updated = updateMessageStatus(t.peerUserId, messageId, 'failed')
+          if (updated) {
+            this.handlers.onEvent({
+              type: 'chat_message',
+              message: updated,
+              threads: listThreads(),
+            })
+            break
+          }
+        }
+        this.handlers.onEvent({ type: 'chat_fail', messageId, reason })
+        this.handlers.onEvent({ type: 'chat_threads', threads: listThreads() })
         break
+      }
       case 'transfer_ready': {
         const transferId = String(msg.transferId)
         const pending = this.pendingUploads.get(transferId)

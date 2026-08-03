@@ -1,4 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { ChatMsg, ChatThread } from './chatHelpers'
+
+export type { ChatMsg, ChatThread }
 
 export type PreloadAPI = {
   getConfig: () => Promise<Record<string, unknown>>
@@ -14,6 +17,12 @@ export type PreloadAPI = {
   setBallMousePassthrough: (passthrough: boolean) => Promise<void>
   resetBallPosition: () => Promise<{ x: number; y: number } | null>
   sendChat: (toDeviceId: string, text: string) => Promise<void>
+  listChatThreads: () => Promise<ChatThread[]>
+  getChatMessages: (peerUserId: string) => Promise<ChatMsg[]>
+  clearChatThread: (peerUserId: string) => Promise<ChatThread[]>
+  markChatRead: (peerUserId: string) => Promise<ChatThread[]>
+  sendChatToUser: (peerUserId: string, text: string) => Promise<{ ok: boolean; reason?: string; messageId?: string }>
+  retryChat: (peerUserId: string, messageId: string) => Promise<{ ok: boolean; reason?: string }>
   sendFiles: (toDeviceId: string, filePaths: string[]) => Promise<{ count: number }>
   sendFilesToUser: (toUserId: string, filePaths: string[]) => Promise<{ ok: boolean }>
   sendFilesToGroup: (groupId: string, filePaths: string[]) => Promise<{ ok: boolean }>
@@ -64,6 +73,12 @@ const api: PreloadAPI = {
   setBallMousePassthrough: (passthrough) => ipcRenderer.invoke('ball:set-mouse-passthrough', passthrough),
   resetBallPosition: () => ipcRenderer.invoke('ui:reset-ball-position'),
   sendChat: (toDeviceId, text) => ipcRenderer.invoke('lan:send-chat', toDeviceId, text),
+  listChatThreads: () => ipcRenderer.invoke('chat:listThreads'),
+  getChatMessages: (peerUserId) => ipcRenderer.invoke('chat:getMessages', peerUserId),
+  clearChatThread: (peerUserId) => ipcRenderer.invoke('chat:clearThread', peerUserId),
+  markChatRead: (peerUserId) => ipcRenderer.invoke('chat:markRead', peerUserId),
+  sendChatToUser: (peerUserId, text) => ipcRenderer.invoke('chat:send', peerUserId, text),
+  retryChat: (peerUserId, messageId) => ipcRenderer.invoke('chat:retry', peerUserId, messageId),
   sendFiles: (toDeviceId, filePaths) => ipcRenderer.invoke('transfer:send-files', filePaths, toDeviceId),
   sendFilesToUser: (toUserId, filePaths) => ipcRenderer.invoke('transfer:send-to-user', filePaths, toUserId),
   sendFilesToGroup: (groupId, filePaths) => ipcRenderer.invoke('transfer:send-to-group', filePaths, groupId),

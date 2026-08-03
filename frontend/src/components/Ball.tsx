@@ -12,6 +12,7 @@ export type BallToast = {
   text: string
   kind: ToastKind
   filePath?: string
+  peerUserId?: string
   leaving?: boolean
 }
 
