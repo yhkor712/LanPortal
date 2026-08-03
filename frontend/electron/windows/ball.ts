@@ -13,8 +13,10 @@ export const BALL_SIZE = CAP_THIN
 
 const EXPANDED_W = 380
 const EXPANDED_H = 560
-const OVERLAY_W = 380
-const OVERLAY_H = 340
+const OVERLAY_W = 300
+// Taller so a short stack of notifications fits; extra area is transparent and
+// click-through, and the stack is bottom-anchored beside the capsule.
+const OVERLAY_H = 360
 
 export type DockSide = 'left' | 'right'
 export type CapsuleSize = { width: number; height: number }
@@ -148,6 +150,8 @@ export async function loadDevUrl(win: BrowserWindow, attempt = 0) {
 /** Current dock side while collapsed (for axis-constrained moves). */
 let currentDock: DockSide = 'right'
 let overlayActive = false
+/** Remembered pill top-Y so expand/overlay always return to the same spot. */
+let lastAlong = 0
 
 export function getCurrentDock(): DockSide {
   return currentDock
@@ -160,12 +164,14 @@ export function createBallWindow(preload: string, isDev: boolean): BrowserWindow
   const rawY = typeof cfg.ballY === 'number' ? cfg.ballY : fallback.y
   const settled = sanitizeBallPosition(rawX, rawY, cfg.ballDocked)
   currentDock = settled.docked
+  lastAlong = settled.y
 
   const win = new BrowserWindow({
     width: settled.width,
     height: settled.height,
     x: settled.x,
     y: settled.y,
+    title: '',
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -181,6 +187,7 @@ export function createBallWindow(preload: string, isDev: boolean): BrowserWindow
       sandbox: false,
     },
   })
+  win.setTitle('')
 
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.setAlwaysOnTop(true, 'screen-saver')
@@ -220,6 +227,7 @@ export function moveBallWindow(win: BrowserWindow, dx: number, dy: number) {
 
   // Live-update dock side so capsule radius flips while crossing the screen.
   currentDock = nearestEdge(x, y, size.width, size.height, workArea)
+  lastAlong = y
 
   win.setBounds({ x, y, width: size.width, height: size.height }, false)
   return currentDock
@@ -241,8 +249,10 @@ export function settleBallPosition(win: BrowserWindow): SettleResult {
   const { x, y } = dockPosition(docked, along, size, workArea)
   currentDock = docked
   overlayActive = false
+  lastAlong = y
   win.setIgnoreMouseEvents(false)
-  win.setBounds({ x, y, width: size.width, height: size.height }, true)
+  // animate=false: OS animated resize makes the pill/panel stretch mid-frame.
+  win.setBounds({ x, y, width: size.width, height: size.height }, false)
   return { x, y, docked, ...size }
 }
 
@@ -252,8 +262,9 @@ export function applyCapsuleBounds(win: BrowserWindow, x: number, y: number, doc
   const pos = dockPosition(docked, alongAxis(docked, x, y), size, workArea)
   currentDock = docked
   overlayActive = false
+  lastAlong = pos.y
   win.setIgnoreMouseEvents(false)
-  win.setBounds({ ...pos, width: size.width, height: size.height }, true)
+  win.setBounds({ ...pos, width: size.width, height: size.height }, false)
   return { ...pos, docked, ...size }
 }
 
@@ -265,14 +276,15 @@ export function setBallOverlay(win: BrowserWindow, active: boolean): SettleResul
   const workArea = workAreaFor(win)
   const docked = currentDock
   const size = capsuleSizeFor(docked)
-  const bounds = win.getBounds()
 
   if (!active) {
     overlayActive = false
     win.setIgnoreMouseEvents(false)
-    const along = alongAxis(docked, bounds.x, bounds.y)
+    // Return to the exact remembered pill position so nothing visually shifts.
+    const along = clamp(lastAlong, workArea.y, workArea.y + workArea.height - size.height)
     const pos = dockPosition(docked, along, size, workArea)
-    win.setBounds({ ...pos, width: size.width, height: size.height }, true)
+    lastAlong = pos.y
+    win.setBounds({ ...pos, width: size.width, height: size.height }, false)
     return { ...pos, docked, ...size }
   }
 
@@ -280,19 +292,13 @@ export function setBallOverlay(win: BrowserWindow, active: boolean): SettleResul
   const ow = OVERLAY_W
   const oh = OVERLAY_H
 
-  let x: number
-  let y: number
-  if (docked === 'right') {
-    x = workArea.x + workArea.width - ow
-    y = clamp(bounds.y + size.height - oh, workArea.y, workArea.y + workArea.height - oh)
-  } else {
-    x = workArea.x
-    y = clamp(bounds.y + size.height - oh, workArea.y, workArea.y + workArea.height - oh)
-  }
+  const pillTop = clamp(lastAlong, workArea.y, workArea.y + workArea.height - size.height)
+  const x = docked === 'right' ? workArea.x + workArea.width - ow : workArea.x
+  const y = clamp(pillTop + size.height - oh, workArea.y, workArea.y + workArea.height - oh)
 
   // Transparent padding should not steal clicks from apps underneath.
   win.setIgnoreMouseEvents(true, { forward: true })
-  win.setBounds({ x, y, width: ow, height: oh }, true)
+  win.setBounds({ x, y, width: ow, height: oh }, false)
   return { x, y, docked, width: ow, height: oh }
 }
 
@@ -307,26 +313,43 @@ export function setBallMousePassthrough(win: BrowserWindow, passthrough: boolean
 }
 
 export function collapseWindow(win: BrowserWindow): SettleResult {
-  return settleBallPosition(win)
+  const workArea = workAreaFor(win)
+  const docked = currentDock
+  const size = capsuleSizeFor(docked)
+  // Snap straight back to the remembered pill slot — no drift after expanding.
+  const along = clamp(lastAlong, workArea.y, workArea.y + workArea.height - size.height)
+  const pos = dockPosition(docked, along, size, workArea)
+  currentDock = docked
+  overlayActive = false
+  lastAlong = pos.y
+  win.setIgnoreMouseEvents(false)
+  win.setBounds({ ...pos, width: size.width, height: size.height }, false)
+  return { ...pos, docked, ...size }
 }
 
 export function expandWindow(win: BrowserWindow) {
-  const bounds = win.getBounds()
   const workArea = workAreaFor(win)
+  const size = capsuleSizeFor(currentDock)
   overlayActive = false
   win.setIgnoreMouseEvents(false)
-  let x = bounds.x
-  let y = bounds.y
 
-  if (currentDock === 'right') {
-    x = workArea.x + workArea.width - EXPANDED_W
-    y = clamp(bounds.y + bounds.height - EXPANDED_H, workArea.y, workArea.y + workArea.height - EXPANDED_H)
-  } else {
-    x = workArea.x
-    y = clamp(bounds.y + bounds.height - EXPANDED_H, workArea.y, workArea.y + workArea.height - EXPANDED_H)
-  }
+  const pillTop = clamp(lastAlong, workArea.y, workArea.y + workArea.height - size.height)
+  const x =
+    currentDock === 'right' ? workArea.x + workArea.width - EXPANDED_W : workArea.x
+  // Anchor the panel bottom to the pill bottom so it grows from the capsule.
+  const y = clamp(
+    pillTop + size.height - EXPANDED_H,
+    workArea.y,
+    workArea.y + workArea.height - EXPANDED_H,
+  )
 
-  x = clamp(x, workArea.x, workArea.x + workArea.width - EXPANDED_W)
-  y = clamp(y, workArea.y, workArea.y + workArea.height - EXPANDED_H)
-  win.setBounds({ x, y, width: EXPANDED_W, height: EXPANDED_H }, true)
+  win.setBounds(
+    {
+      x: clamp(x, workArea.x, workArea.x + workArea.width - EXPANDED_W),
+      y,
+      width: EXPANDED_W,
+      height: EXPANDED_H,
+    },
+    false,
+  )
 }

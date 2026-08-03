@@ -10,6 +10,10 @@ type Props = {
 
 export default function Settings({ config, onSave, onReconnect }: Props) {
   const [displayName, setDisplayName] = useState(config.displayName || '')
+  const [userName, setUserName] = useState(config.userName || config.displayName || '')
+  const [userPin, setUserPin] = useState(config.userPin || '0000')
+  const [deviceName, setDeviceName] = useState(config.deviceName || '')
+  const [roomPin, setRoomPin] = useState(config.roomPin || 'lanportal')
   const [manualHost, setManualHost] = useState(config.manualHost || '')
   const [manualPort, setManualPort] = useState(String(config.manualPort || 8787))
   const [receivePolicy, setReceivePolicy] = useState<'confirm' | 'silent'>(config.receivePolicy || 'confirm')
@@ -21,6 +25,8 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
   const [uiPillSize, setUiPillSize] = useState<'s' | 'm' | 'l'>(config.uiPillSize || 'm')
   const [uiOpacity, setUiOpacity] = useState(String(config.uiOpacity ?? 0.92))
   const [uiAccent, setUiAccent] = useState<'teal' | 'blue' | 'mono'>(config.uiAccent || 'teal')
+  const [groupName, setGroupName] = useState('')
+  const [joinGroupId, setJoinGroupId] = useState('')
   const [saving, setSaving] = useState(false)
   const [version, setVersion] = useState('')
   const [updateMsg, setUpdateMsg] = useState('')
@@ -47,6 +53,23 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
       <section className="settings-group">
         <div className="settings-group-title">身份</div>
         <label>
+          用户名（多人共用此名+PIN 绑定为同一人）
+          <input value={userName} onChange={(e) => setUserName(e.target.value)} placeholder="例如 Alice" />
+        </label>
+        <label>
+          个人 PIN
+          <input
+            type="password"
+            value={userPin}
+            onChange={(e) => setUserPin(e.target.value)}
+            placeholder="短密码，用于多设备绑定"
+          />
+        </label>
+        <label>
+          本机设备名
+          <input value={deviceName} onChange={(e) => setDeviceName(e.target.value)} placeholder="例如 办公室 PC" />
+        </label>
+        <label>
           显示名称
           <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
         </label>
@@ -54,6 +77,10 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
 
       <section className="settings-group">
         <div className="settings-group-title">连接</div>
+        <label>
+          房间口令（与服务器 LANPORTAL_ROOM_PIN 一致）
+          <input value={roomPin} onChange={(e) => setRoomPin(e.target.value)} />
+        </label>
         <label>
           手动服务器 IP（可选，优先于 UDP 发现）
           <input
@@ -65,6 +92,46 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
         <label>
           端口
           <input value={manualPort} onChange={(e) => setManualPort(e.target.value)} />
+        </label>
+      </section>
+
+      <section className="settings-group">
+        <div className="settings-group-title">群组</div>
+        <label>
+          创建群组
+          <div className="save-dir-row">
+            <input value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="群组名称" />
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                const n = groupName.trim()
+                if (!n) return
+                void window.lanportal.createGroup(n)
+                setGroupName('')
+              }}
+            >
+              创建
+            </button>
+          </div>
+        </label>
+        <label>
+          加入群组（填写 groupId）
+          <div className="save-dir-row">
+            <input value={joinGroupId} onChange={(e) => setJoinGroupId(e.target.value)} placeholder="群组 ID" />
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                const id = joinGroupId.trim()
+                if (!id) return
+                void window.lanportal.joinGroup(id)
+                setJoinGroupId('')
+              }}
+            >
+              加入
+            </button>
+          </div>
         </label>
       </section>
 
@@ -257,6 +324,10 @@ export default function Settings({ config, onSave, onReconnect }: Props) {
               const opacity = Number(uiOpacity)
               await onSave({
                 displayName,
+                userName: userName.trim() || displayName,
+                userPin: userPin || '0000',
+                deviceName: deviceName.trim(),
+                roomPin: roomPin.trim() || 'lanportal',
                 manualHost: manualHost.trim(),
                 manualPort: Number(manualPort) || 8787,
                 receivePolicy,

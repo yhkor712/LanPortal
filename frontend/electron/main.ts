@@ -29,20 +29,34 @@ let tray: Tray | null = null
 let session: LanSession | null = null
 let expanded = false
 let pendingDragPaths: string[] = []
-
-/** Solid teal circle — empty/transparent icons make Windows startDrag fail silently. */
-const DRAG_ICON_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaElEQVR42u3Xyw0AIAhEQeqy/ypswSK0Aj8IyMYsiec3J0URjnJKq3110sJhEG3YFWKNmxBe8SuEd1yFiIofI1IB0fEtIhXwKj5FEEAAAekA3oR8DWEWEoiVDGIphVjLIT4mMF+zb2cAd0szmjsWFEEAAAAASUVORK5CYII=',
-  'base64',
-)
-
 let dragIcon: Electron.NativeImage | null = null
 
+/** Opaque teal file glyph — empty/transparent icons make Windows startDrag fail silently. */
 function getDragIcon() {
   if (dragIcon && !dragIcon.isEmpty()) return dragIcon
-  dragIcon = nativeImage.createFromBuffer(DRAG_ICON_PNG)
+  const size = 32
+  const buf = Buffer.alloc(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4
+      // Document-shaped glyph
+      const inDoc = x >= 8 && x <= 23 && y >= 4 && y <= 27
+      const fold = x >= 18 && y >= 4 && y <= 10 && x + y < 28
+      if (inDoc && !fold) {
+        buf[i] = 0x40 // B
+        buf[i + 1] = 0xd8 // G
+        buf[i + 2] = 0xe8 // R
+        buf[i + 3] = 0xff
+      } else if (fold) {
+        buf[i] = 0x20
+        buf[i + 1] = 0xa0
+        buf[i + 2] = 0xc0
+        buf[i + 3] = 0xff
+      }
+    }
+  }
+  dragIcon = nativeImage.createFromBuffer(buf, { width: size, height: size })
   if (dragIcon.isEmpty()) {
-    // Last resort: 16×16 opaque bitmap so startDrag never gets an empty icon.
     const raw = Buffer.alloc(16 * 16 * 4, 0xff)
     for (let i = 0; i < 16 * 16; i++) {
       raw[i * 4] = 0x3a
@@ -56,7 +70,7 @@ function getDragIcon() {
 
 function startFileDrag(sender: Electron.WebContents, filePath: string | string[]) {
   const list = (Array.isArray(filePath) ? filePath : [filePath])
-    .map((p) => path.resolve(p))
+    .map((p) => path.resolve(String(p)))
     .filter((p) => {
       try {
         return fs.existsSync(p) && fs.statSync(p).isFile()
@@ -65,14 +79,26 @@ function startFileDrag(sender: Electron.WebContents, filePath: string | string[]
       }
     })
   if (!list.length) return { ok: false as const, reason: 'missing' }
+
+  // Native drag is extremely sensitive to click-through / always-on-top on Windows.
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setIgnoreMouseEvents(false)
+    try {
+      mainWindow.focus()
+    } catch {
+      /* ignore */
+    }
+  }
+
   try {
+    const icon = getDragIcon()
     if (list.length === 1) {
-      sender.startDrag({ file: list[0], icon: getDragIcon() })
+      sender.startDrag({ file: list[0], icon })
     } else {
       sender.startDrag({
         file: list[0],
         files: list,
-        icon: getDragIcon(),
+        icon,
       } as Electron.Item)
     }
     return { ok: true as const }
@@ -164,12 +190,46 @@ async function connectWithConfig(cfg: AppConfig) {
   await session.connect(hello)
 }
 
+/** Pending collapse resize — cancel if user re-expands before it fires. */
+let collapseTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearCollapseTimer() {
+  if (collapseTimer) {
+    clearTimeout(collapseTimer)
+    collapseTimer = null
+  }
+}
+
+function settleCollapsed() {
+  if (!mainWindow || expanded) return
+  const result = collapseWindow(mainWindow)
+  saveConfig({ ballX: result.x, ballY: result.y, ballDocked: result.docked })
+  mainWindow.webContents.send('lan:event', { type: 'ball_settled', docked: result.docked })
+}
+
+/**
+ * Expand: grow window first, then swap UI (pill is fixed-size so no stretch flash).
+ * Collapse: swap UI to pill first, then shrink after paint (avoids panel ghost in tiny window).
+ */
+function setExpandedState(next: boolean) {
+  if (!mainWindow) return
+  clearCollapseTimer()
+  expanded = next
+  if (next) {
+    expandWindow(mainWindow)
+    mainWindow.webContents.send('lan:event', { type: 'ui', expanded: true })
+  } else {
+    mainWindow.webContents.send('lan:event', { type: 'ui', expanded: false })
+    collapseTimer = setTimeout(() => {
+      collapseTimer = null
+      settleCollapsed()
+    }, 48)
+  }
+}
+
 function toggleExpand() {
   if (!mainWindow) return
-  expanded = !expanded
-  if (expanded) expandWindow(mainWindow)
-  else collapseWindow(mainWindow)
-  mainWindow.webContents.send('lan:event', { type: 'ui', expanded })
+  setExpandedState(!expanded)
 }
 
 function registerIpc() {
@@ -198,17 +258,11 @@ function registerIpc() {
   })
   ipcMain.handle('ui:collapse', () => {
     if (!mainWindow) return
-    expanded = false
-    const result = collapseWindow(mainWindow)
-    saveConfig({ ballX: result.x, ballY: result.y, ballDocked: result.docked })
-    mainWindow.webContents.send('lan:event', { type: 'ball_settled', docked: result.docked })
-    mainWindow.webContents.send('lan:event', { type: 'ui', expanded: false })
+    setExpandedState(false)
   })
   ipcMain.handle('ui:expand', () => {
     if (!mainWindow) return
-    expanded = true
-    expandWindow(mainWindow)
-    mainWindow.webContents.send('lan:event', { type: 'ui', expanded: true })
+    setExpandedState(true)
   })
 
   ipcMain.handle('ball:move-by', (_e, dx: number, dy: number) => {
@@ -246,6 +300,7 @@ function registerIpc() {
   ipcMain.handle('ball:set-overlay', (_e, active: boolean) => {
     if (!mainWindow || expanded) return null
     const result = setBallOverlay(mainWindow, !!active)
+    mainWindow.webContents.send('lan:event', { type: 'ball_settled', docked: result.docked })
     return result
   })
 
@@ -264,9 +319,32 @@ function registerIpc() {
 
   ipcMain.handle('transfer:send-files', async (_e, filePaths: string[], toDeviceId: string) => {
     if (!session) throw new Error('未连接服务器')
-    const files = expandFilePaths(filePaths)
-    await session.sendFiles(files, toDeviceId)
-    return { count: files.length }
+    await session.sendFiles(filePaths, toDeviceId)
+    return { count: filePaths.length }
+  })
+
+  ipcMain.handle('transfer:send-to-user', async (_e, filePaths: string[], toUserId: string) => {
+    if (!session) throw new Error('未连接服务器')
+    await session.sendFilesToUser(filePaths, toUserId)
+    return { ok: true }
+  })
+
+  ipcMain.handle('transfer:send-to-group', async (_e, filePaths: string[], groupId: string) => {
+    if (!session) throw new Error('未连接服务器')
+    await session.sendFilesToGroup(filePaths, groupId)
+    return { ok: true }
+  })
+
+  ipcMain.handle('group:create', (_e, name: string) => {
+    session?.createGroup(name)
+  })
+
+  ipcMain.handle('group:join', (_e, groupId: string) => {
+    session?.joinGroup(groupId)
+  })
+
+  ipcMain.handle('group:leave', (_e, groupId: string) => {
+    session?.leaveGroup(groupId)
   })
 
   ipcMain.handle('dialog:pick-save-dir', async () => {
@@ -299,6 +377,12 @@ function registerIpc() {
     clipboard.writeText(text)
   })
 
+  ipcMain.on('drag:prepare', (e) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setIgnoreMouseEvents(false)
+    }
+    e.returnValue = { ok: true }
+  })
   ipcMain.on('drag:start', (e, filePath: string | string[]) => {
     e.returnValue = startFileDrag(e.sender, filePath)
   })
@@ -319,8 +403,7 @@ function registerIpc() {
   ipcMain.handle('files:dropped', (_e, paths: string[]) => {
     pendingDragPaths = paths
     if (!expanded && mainWindow) {
-      expanded = true
-      expandWindow(mainWindow)
+      setExpandedState(true)
     }
     mainWindow?.webContents.send('lan:event', {
       type: 'files_dropped',
@@ -335,7 +418,13 @@ function registerIpc() {
 
   ipcMain.handle('app:get-device', () => {
     const cfg = getConfig()
-    return { deviceId: cfg.deviceId, displayName: cfg.displayName }
+    return {
+      deviceId: cfg.deviceId,
+      displayName: cfg.displayName,
+      userId: cfg.userId,
+      userName: cfg.userName,
+      deviceName: cfg.deviceName,
+    }
   })
 
   ipcMain.handle('app:get-version', () => app.getVersion())
@@ -367,7 +456,24 @@ function formatSize(n: number) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
+// Only allow a single running instance. A second launch just focuses the
+// existing capsule instead of spawning a duplicate (also matters for the
+// relaunch-after-update flow).
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+      mainWindow.focus()
+    }
+  })
+}
+
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return
   ensureCacheDir()
   const cfg = getConfig()
   if (!cfg.deviceId) {
@@ -375,6 +481,15 @@ app.whenReady().then(async () => {
   }
   if (!cfg.displayName) {
     saveConfig({ displayName: os.hostname() })
+  }
+  {
+    const c = getConfig()
+    const patch: Partial<AppConfig> = {}
+    if (!c.userName) patch.userName = c.displayName || os.hostname()
+    if (!c.deviceName) patch.deviceName = os.hostname()
+    if (!c.userPin) patch.userPin = '0000'
+    if (!c.roomPin) patch.roomPin = c.discoverToken || 'lanportal'
+    if (Object.keys(patch).length) saveConfig(patch)
   }
   app.setLoginItemSettings({ openAtLogin: !!getConfig().openAtLogin })
 

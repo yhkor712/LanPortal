@@ -12,7 +12,7 @@ pip install -r requirements.txt
 uvicorn app:app --host 0.0.0.0 --port 8090
 ```
 
-浏览器：`http://<本机IP>:8090`
+浏览器：`http://<本机IP>:8090`（下载页含树莓派 / Linux / Windows / Mac 部署说明）
 
 ## 一键发布（推荐）
 
@@ -37,7 +37,7 @@ Server 产物：
 | `windows-amd64` | Windows x64 |
 | `darwin-arm64` | macOS Apple Silicon |
 | `darwin-amd64` | macOS Intel |
-| `linux-arm64` | Ubuntu ARM64 |
+| `linux-arm64` | Raspberry Pi / Linux ARM64 |
 
 ## API
 

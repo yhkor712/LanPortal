@@ -23,6 +23,23 @@
   }
 }
 
+/* Smooth exit — matches TOAST_EXIT_MS in App.tsx. */
+.toast.leaving {
+  animation: toast-out 200ms var(--ease) forwards;
+  pointer-events: none;
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+}
+
 .panel .toast {
   width: auto;
   margin: 0 14px 8px;
@@ -30,6 +47,75 @@
 
 .toast-file {
   border-left: 3px solid #e8a317;
+}
+
+.toast-file-card {
+  min-width: 168px;
+  max-width: 240px;
+  padding: 14px 12px 12px;
+  cursor: pointer;
+}
+
+.toast-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.toast-close:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text);
+}
+
+.toast-file-tip {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 6px;
+  letter-spacing: -0.01em;
+}
+
+.toast-info {
+  cursor: pointer;
+}
+
+.toast-file-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffd60a;
+  margin-bottom: 8px;
+}
+
+.toast-file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
+  line-height: 1.35;
+  cursor: grab;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(232, 163, 23, 0.12);
+  border: 1px dashed rgba(232, 163, 23, 0.45);
+  user-select: none;
+  -webkit-app-region: no-drag;
+  margin-bottom: 6px;
+}
+
+.toast-file-name:active {
+  cursor: grabbing;
+  background: rgba(232, 163, 23, 0.2);
 }
 
 .toast-info {

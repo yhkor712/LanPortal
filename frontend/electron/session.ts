@@ -6,19 +6,73 @@ import { dialog, BrowserWindow } from 'electron'
 import type { AppConfig } from './config'
 import { saveConfig } from './config'
 import type { HelloMsg } from './discovery'
-import { uploadFile, downloadFile, resolveSaveDir, expandFileEntries, type FileEntry } from './transfer'
+import {
+  uploadFile,
+  downloadFile,
+  resolveSaveDir,
+  expandFileEntries,
+  getResumeOffset,
+  type FileEntry,
+} from './transfer'
 import { appendHistory } from './history'
 import os from 'node:os'
 
+export type DeviceInfo = {
+  deviceId: string
+  deviceName: string
+  platform: string
+  lastSeen: number
+}
+
+export type UserPresence = {
+  userId: string
+  displayName: string
+  devices: DeviceInfo[]
+}
+
+export type GroupInfo = {
+  groupId: string
+  name: string
+  memberUserIds: string[]
+}
+
+export type Peer = {
+  deviceId: string
+  displayName: string
+  deviceName?: string
+  userId?: string
+  platform: string
+  lastSeen: number
+}
+
 export type LanEvent =
   | { type: 'connection'; status: 'connecting' | 'connected' | 'error' | 'disconnected'; message?: string; host?: string }
-  | { type: 'presence'; peers: Peer[] }
+  | { type: 'presence'; peers: Peer[]; users: UserPresence[]; groups: GroupInfo[] }
+  | { type: 'register_ok'; userId: string; displayName: string; deviceName: string }
   | { type: 'chat'; messageId: string; fromDeviceId: string; toDeviceId: string; text: string; ts: number }
   | { type: 'chat_fail'; messageId: string; reason: string }
-  | { type: 'transfer_offer'; transferId: string; fromDeviceId: string; fileName: string; fileSize: number; mimeType: string }
-  | { type: 'transfer_progress'; transferId: string; phase: 'uploading' | 'downloading' | 'done' | 'fail'; localPath?: string; reason?: string; fileName?: string }
+  | {
+      type: 'transfer_offer'
+      transferId: string
+      fromDeviceId: string
+      fromUserId?: string
+      fileName: string
+      fileSize: number
+      mimeType: string
+    }
+  | {
+      type: 'transfer_progress'
+      transferId: string
+      phase: 'uploading' | 'downloading' | 'done' | 'fail' | 'resuming'
+      localPath?: string
+      reason?: string
+      fileName?: string
+      bytesSent?: number
+      bytesTotal?: number
+      recoverable?: boolean
+    }
   | { type: 'transfer_done'; transferId: string }
-  | { type: 'transfer_fail'; transferId: string; reason: string }
+  | { type: 'transfer_fail'; transferId: string; reason: string; recoverable?: boolean }
   | { type: 'ui'; expanded: boolean }
   | { type: 'files_dropped'; paths: string[] }
   | { type: 'ball_files_dropped'; paths: string[] }
@@ -26,13 +80,8 @@ export type LanEvent =
   | { type: 'send_fail'; reason: string }
   | { type: 'received_file'; transferId: string; fileName: string; localPath: string }
   | { type: 'history'; items: ReturnType<typeof appendHistory> }
-
-export type Peer = {
-  deviceId: string
-  displayName: string
-  platform: string
-  lastSeen: number
-}
+  | { type: 'group_ok'; action: string; groupId: string; name?: string; memberUserIds?: string[] }
+  | { type: 'group_fail'; reason: string }
 
 type Handlers = {
   onEvent: (evt: LanEvent) => void
@@ -40,11 +89,19 @@ type Handlers = {
 
 type PendingOffer = {
   transferId: string
+  transferToken: string
   fromDeviceId: string
+  fromUserId: string
   toDeviceId: string
   fileName: string
   fileSize: number
   mimeType: string
+}
+
+type PendingUpload = {
+  filePath: string
+  token: string
+  fileSize: number
 }
 
 export class LanSession {
@@ -54,12 +111,17 @@ export class LanSession {
   private hello: HelloMsg | null = null
   private heartbeatTimer: NodeJS.Timeout | null = null
   private peers = new Map<string, Peer>()
-  private pendingUploads = new Map<string, string>()
+  private users: UserPresence[] = []
+  private groups: GroupInfo[] = []
+  private userId = ''
+  private pendingUploads = new Map<string, PendingUpload>()
   private pendingOffers = new Map<string, PendingOffer>()
   private uploading = new Set<string>()
+  private downloading = new Set<string>()
   private confirmBatch: PendingOffer[] = []
   private confirmTimer: NodeJS.Timeout | null = null
   private confirming = false
+  private resumeTimers = new Map<string, NodeJS.Timeout>()
 
   constructor(cfg: AppConfig, handlers: Handlers) {
     this.cfg = cfg
@@ -71,6 +133,10 @@ export class LanSession {
     return `http://${this.hello.host}:${this.hello.httpPort}`
   }
 
+  getPresence() {
+    return { peers: [...this.peers.values()], users: this.users, groups: this.groups, userId: this.userId }
+  }
+
   async connect(hello: HelloMsg) {
     this.hello = hello
     this.handlers.onEvent({ type: 'connection', status: 'connecting', host: hello.host })
@@ -78,27 +144,46 @@ export class LanSession {
     await new Promise<void>((resolve, reject) => {
       const ws = new WebSocket(url)
       this.ws = ws
+      let settled = false
       ws.on('open', () => {
+        const userName = this.cfg.userName || this.cfg.displayName || os.hostname()
+        const userPin = this.cfg.userPin || '0000'
+        const roomPin = this.cfg.roomPin || this.cfg.discoverToken || 'lanportal'
         this.send({
           type: 'register',
           deviceId: this.cfg.deviceId,
+          deviceName: this.cfg.deviceName || os.hostname(),
           displayName: this.cfg.displayName || os.hostname(),
+          userName,
+          userPin,
+          roomPin,
           platform: process.platform,
         })
-        this.startHeartbeat()
-        this.handlers.onEvent({ type: 'connection', status: 'connected', host: hello.host })
-        resolve()
       })
       ws.on('message', (data) => {
-        void this.onMessage(data.toString('utf8'))
+        void this.onMessage(data.toString('utf8'), () => {
+          if (!settled) {
+            settled = true
+            this.startHeartbeat()
+            this.handlers.onEvent({ type: 'connection', status: 'connected', host: hello.host })
+            resolve()
+          }
+        })
       })
       ws.on('close', () => {
         this.stopHeartbeat()
         this.handlers.onEvent({ type: 'connection', status: 'disconnected' })
+        if (!settled) {
+          settled = true
+          reject(new Error('connection closed before register_ok'))
+        }
       })
       ws.on('error', (err) => {
         this.handlers.onEvent({ type: 'connection', status: 'error', message: String(err) })
-        reject(err)
+        if (!settled) {
+          settled = true
+          reject(err)
+        }
       })
     })
   }
@@ -106,6 +191,8 @@ export class LanSession {
   close() {
     this.stopHeartbeat()
     if (this.confirmTimer) clearTimeout(this.confirmTimer)
+    for (const t of this.resumeTimers.values()) clearTimeout(t)
+    this.resumeTimers.clear()
     this.ws?.close()
     this.ws = null
   }
@@ -140,6 +227,18 @@ export class LanSession {
     this.handlers.onEvent({ type: 'history', items })
   }
 
+  createGroup(name: string) {
+    this.send({ type: 'group_create', groupName: name })
+  }
+
+  joinGroup(groupId: string) {
+    this.send({ type: 'group_join', groupId })
+  }
+
+  leaveGroup(groupId: string) {
+    this.send({ type: 'group_leave', groupId })
+  }
+
   /** Accept raw paths or pre-expanded entries; folders are walked recursively. */
   async sendFiles(filePaths: string[], toDeviceId: string) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
@@ -154,7 +253,7 @@ export class LanSession {
     }
     let sent = 0
     for (const entry of entries) {
-      await this.offerAndUpload(entry, toDeviceId)
+      await this.offerAndUpload(entry, { toDeviceId })
       sent++
     }
     saveConfig({ lastSendToDeviceId: toDeviceId })
@@ -172,19 +271,48 @@ export class LanSession {
     this.handlers.onEvent({ type: 'history', items })
   }
 
-  async offerAndUpload(entry: FileEntry, toDeviceId: string) {
+  async sendFilesToUser(filePaths: string[], toUserId: string) {
+    const user = this.users.find((u) => u.userId === toUserId)
+    if (!user?.devices.length) throw new Error('对方不在线')
+    // Prefer a device that is not self; else any
+    const dest =
+      user.devices.find((d) => d.deviceId !== this.cfg.deviceId) || user.devices[0]
+    await this.sendFiles(filePaths, dest.deviceId)
+  }
+
+  async sendFilesToGroup(filePaths: string[], groupId: string) {
+    const group = this.groups.find((g) => g.groupId === groupId)
+    if (!group) throw new Error('群组不存在')
+    const targets: string[] = []
+    for (const uid of group.memberUserIds) {
+      if (uid === this.userId) continue
+      const user = this.users.find((u) => u.userId === uid)
+      if (!user?.devices.length) continue
+      targets.push(user.devices[0].deviceId)
+    }
+    if (!targets.length) throw new Error('群组内没有其他在线成员')
+    let total = 0
+    for (const deviceId of targets) {
+      await this.sendFiles(filePaths, deviceId)
+      total++
+    }
+    this.handlers.onEvent({ type: 'send_ok', count: total, toDeviceId: groupId })
+  }
+
+  async offerAndUpload(entry: FileEntry, target: { toDeviceId?: string; toUserId?: string }) {
     const stat = fs.statSync(entry.path)
     if (!stat.isFile()) {
       throw new Error(`不是文件: ${entry.path}`)
     }
     const transferId = randomUUID()
     const fileName = entry.relativePath || path.basename(entry.path)
-    this.pendingUploads.set(transferId, entry.path)
+    this.pendingUploads.set(transferId, { filePath: entry.path, token: '', fileSize: stat.size })
     this.send({
       type: 'transfer_offer',
       transferId,
       fromDeviceId: this.cfg.deviceId,
-      toDeviceId,
+      toDeviceId: target.toDeviceId || '',
+      toUserId: target.toUserId || '',
       fileName,
       fileSize: stat.size,
       mimeType: 'application/octet-stream',
@@ -194,21 +322,68 @@ export class LanSession {
       transferId,
       phase: 'uploading',
       fileName,
+      bytesSent: 0,
+      bytesTotal: stat.size,
     })
   }
 
   async acceptTransfer(transferId: string) {
     const offer = this.pendingOffers.get(transferId)
     if (!offer || !this.hello) return
+    if (this.downloading.has(transferId)) return
+
+    const offset = getResumeOffset(transferId, offer.fileName)
     this.send({
       type: 'transfer_accept',
       transferId,
       fromDeviceId: offer.fromDeviceId,
       toDeviceId: this.cfg.deviceId,
+      offset,
     })
-    this.handlers.onEvent({ type: 'transfer_progress', transferId, phase: 'downloading', fileName: offer.fileName })
+    await this.resumeDownload(transferId)
+  }
+
+  private async resumeDownload(transferId: string) {
+    const offer = this.pendingOffers.get(transferId)
+    if (!offer || !this.hello) return
+    if (this.downloading.has(transferId)) return
+    this.downloading.add(transferId)
+
+    const offset = getResumeOffset(transferId, offer.fileName)
+    this.handlers.onEvent({
+      type: 'transfer_progress',
+      transferId,
+      phase: offset > 0 ? 'resuming' : 'downloading',
+      fileName: offer.fileName,
+      bytesSent: offset,
+      bytesTotal: offer.fileSize,
+    })
     try {
-      const localPath = await downloadFile(this.httpBase, transferId, offer.fileName, resolveSaveDir())
+      const localPath = await downloadFile(
+        this.httpBase,
+        transferId,
+        offer.transferToken,
+        offer.fileName,
+        offer.fileSize,
+        resolveSaveDir(),
+        offset,
+        (bytesSent, bytesTotal) => {
+          this.send({
+            type: 'transfer_progress',
+            transferId,
+            bytesSent,
+            bytesTotal,
+          })
+          this.handlers.onEvent({
+            type: 'transfer_progress',
+            transferId,
+            phase: 'downloading',
+            fileName: offer.fileName,
+            bytesSent,
+            bytesTotal,
+          })
+        },
+      )
       this.pendingOffers.delete(transferId)
       this.handlers.onEvent({
         type: 'transfer_progress',
@@ -216,6 +391,8 @@ export class LanSession {
         phase: 'done',
         localPath,
         fileName: offer.fileName,
+        bytesSent: offer.fileSize,
+        bytesTotal: offer.fileSize,
       })
       this.handlers.onEvent({
         type: 'received_file',
@@ -236,13 +413,18 @@ export class LanSession {
       })
       this.handlers.onEvent({ type: 'history', items })
     } catch (err) {
+      const reason = String(err)
       this.handlers.onEvent({
         type: 'transfer_progress',
         transferId,
         phase: 'fail',
-        reason: String(err),
+        reason,
         fileName: offer.fileName,
+        recoverable: true,
       })
+      this.scheduleResume(transferId)
+    } finally {
+      this.downloading.delete(transferId)
     }
   }
 
@@ -256,6 +438,34 @@ export class LanSession {
       reason: 'user_rejected',
     })
     this.pendingOffers.delete(transferId)
+    const t = this.resumeTimers.get(transferId)
+    if (t) clearTimeout(t)
+    this.resumeTimers.delete(transferId)
+  }
+
+  private scheduleResume(transferId: string) {
+    if (this.resumeTimers.has(transferId)) return
+    const timer = setTimeout(() => {
+      this.resumeTimers.delete(transferId)
+      const offer = this.pendingOffers.get(transferId)
+      if (!offer || !this.hello) return
+      const offset = getResumeOffset(transferId, offer.fileName)
+      this.send({
+        type: 'transfer_resume',
+        transferId,
+        offset,
+      })
+      this.handlers.onEvent({
+        type: 'transfer_progress',
+        transferId,
+        phase: 'resuming',
+        fileName: offer.fileName,
+        bytesSent: offset,
+        bytesTotal: offer.fileSize,
+        recoverable: true,
+      })
+    }, 1500)
+    this.resumeTimers.set(transferId, timer)
   }
 
   private send(obj: Record<string, unknown>) {
@@ -282,7 +492,11 @@ export class LanSession {
     return this.peers.get(deviceId)?.displayName || deviceId.slice(0, 8)
   }
 
-  private async onMessage(raw: string) {
+  private sameUser(fromUserId: string) {
+    return !!fromUserId && !!this.userId && fromUserId === this.userId
+  }
+
+  private async onMessage(raw: string, onRegistered?: () => void) {
     let msg: Record<string, unknown>
     try {
       msg = JSON.parse(raw)
@@ -291,10 +505,39 @@ export class LanSession {
     }
     const type = msg.type as string
     switch (type) {
+      case 'register_ok':
+        this.userId = String(msg.userId || '')
+        saveConfig({
+          userId: this.userId,
+          displayName: String(msg.displayName || this.cfg.displayName),
+        })
+        this.handlers.onEvent({
+          type: 'register_ok',
+          userId: this.userId,
+          displayName: String(msg.displayName || ''),
+          deviceName: String(msg.deviceName || ''),
+        })
+        onRegistered?.()
+        break
+      case 'register_fail':
+        this.handlers.onEvent({
+          type: 'connection',
+          status: 'error',
+          message: `注册失败: ${String(msg.reason)}`,
+        })
+        this.ws?.close()
+        break
       case 'presence': {
         const peers = (msg.peers as Peer[]) || []
         this.peers = new Map(peers.map((p) => [p.deviceId, p]))
-        this.handlers.onEvent({ type: 'presence', peers })
+        this.users = (msg.users as UserPresence[]) || []
+        this.groups = (msg.groups as GroupInfo[]) || []
+        this.handlers.onEvent({
+          type: 'presence',
+          peers,
+          users: this.users,
+          groups: this.groups,
+        })
         break
       }
       case 'chat': {
@@ -327,10 +570,20 @@ export class LanSession {
           reason: String(msg.reason),
         })
         break
+      case 'transfer_ready': {
+        const transferId = String(msg.transferId)
+        const pending = this.pendingUploads.get(transferId)
+        if (pending) {
+          pending.token = String(msg.transferToken || '')
+        }
+        break
+      }
       case 'transfer_offer':
         this.enqueueOffer({
           transferId: String(msg.transferId),
+          transferToken: String(msg.transferToken || ''),
           fromDeviceId: String(msg.fromDeviceId),
+          fromUserId: String(msg.fromUserId || ''),
           toDeviceId: String(msg.toDeviceId),
           fileName: String(msg.fileName),
           fileSize: Number(msg.fileSize) || 0,
@@ -339,30 +592,98 @@ export class LanSession {
         break
       case 'transfer_accept': {
         const transferId = String(msg.transferId)
-        const filePath = this.pendingUploads.get(transferId)
-        if (!filePath || !this.hello || this.uploading.has(transferId)) break
+        const pending = this.pendingUploads.get(transferId)
+        if (!pending || !this.hello || this.uploading.has(transferId)) break
+        if (msg.transferToken) pending.token = String(msg.transferToken)
+        const offset = Number(msg.offset) || 0
         this.uploading.add(transferId)
-        void this.runUpload(transferId, filePath)
+        void this.runUpload(transferId, pending, offset)
         break
       }
-      case 'transfer_done':
-        this.handlers.onEvent({ type: 'transfer_done', transferId: String(msg.transferId) })
-        break
-      case 'transfer_fail':
-        this.pendingUploads.delete(String(msg.transferId))
-        this.pendingOffers.delete(String(msg.transferId))
-        this.uploading.delete(String(msg.transferId))
+      case 'transfer_resume': {
+        const transferId = String(msg.transferId)
+        const pending = this.pendingUploads.get(transferId)
+        if (!pending || !this.hello) break
+        if (msg.transferToken) pending.token = String(msg.transferToken)
+        const offset = Number(msg.offset) || 0
+        if (this.uploading.has(transferId)) break
+        this.uploading.add(transferId)
         this.handlers.onEvent({
-          type: 'transfer_fail',
-          transferId: String(msg.transferId),
-          reason: String(msg.reason),
+          type: 'transfer_progress',
+          transferId,
+          phase: 'resuming',
+          fileName: path.basename(pending.filePath),
+          bytesSent: offset,
+          bytesTotal: pending.fileSize,
+          recoverable: true,
         })
+        void this.runUpload(transferId, pending, offset)
+        break
+      }
+      case 'transfer_resuming': {
+        const transferId = String(msg.transferId)
+        const offer = this.pendingOffers.get(transferId)
+        if (offer && msg.transferToken) {
+          offer.transferToken = String(msg.transferToken)
+        }
+        if (offer && !this.downloading.has(transferId)) {
+          void this.resumeDownload(transferId)
+        }
+        break
+      }
+      case 'transfer_progress':
         this.handlers.onEvent({
           type: 'transfer_progress',
           transferId: String(msg.transferId),
+          phase: 'downloading',
+          bytesSent: Number(msg.bytesSent) || 0,
+          bytesTotal: Number(msg.bytesTotal) || 0,
+        })
+        break
+      case 'transfer_done':
+        this.pendingUploads.delete(String(msg.transferId))
+        this.handlers.onEvent({ type: 'transfer_done', transferId: String(msg.transferId) })
+        break
+      case 'transfer_fail': {
+        const transferId = String(msg.transferId)
+        const recoverable = !!msg.recoverable
+        if (!recoverable) {
+          this.pendingUploads.delete(transferId)
+          this.pendingOffers.delete(transferId)
+          const t = this.resumeTimers.get(transferId)
+          if (t) clearTimeout(t)
+          this.resumeTimers.delete(transferId)
+        } else if (this.pendingOffers.has(transferId)) {
+          this.scheduleResume(transferId)
+        }
+        this.uploading.delete(transferId)
+        this.downloading.delete(transferId)
+        this.handlers.onEvent({
+          type: 'transfer_fail',
+          transferId,
+          reason: String(msg.reason),
+          recoverable,
+        })
+        this.handlers.onEvent({
+          type: 'transfer_progress',
+          transferId,
           phase: 'fail',
           reason: String(msg.reason),
+          recoverable,
         })
+        break
+      }
+      case 'group_ok':
+        this.handlers.onEvent({
+          type: 'group_ok',
+          action: String(msg.action),
+          groupId: String(msg.groupId),
+          name: msg.name ? String(msg.name) : undefined,
+          memberUserIds: msg.memberUserIds as string[] | undefined,
+        })
+        break
+      case 'group_fail':
+        this.handlers.onEvent({ type: 'group_fail', reason: String(msg.reason) })
         break
     }
   }
@@ -373,12 +694,14 @@ export class LanSession {
       type: 'transfer_offer',
       transferId: offer.transferId,
       fromDeviceId: offer.fromDeviceId,
+      fromUserId: offer.fromUserId,
       fileName: offer.fileName,
       fileSize: offer.fileSize,
       mimeType: offer.mimeType,
     })
 
-    if (this.cfg.receivePolicy === 'silent') {
+    // Own other device → auto accept
+    if (this.sameUser(offer.fromUserId) || this.cfg.receivePolicy === 'silent') {
       void this.acceptTransfer(offer.transferId)
       return
     }
@@ -439,15 +762,46 @@ export class LanSession {
     }
   }
 
-  private async runUpload(transferId: string, filePath: string) {
+  private async runUpload(transferId: string, pending: PendingUpload, offset: number) {
     try {
-      await uploadFile(this.httpBase, transferId, filePath)
-      this.pendingUploads.delete(transferId)
+      if (!pending.token) {
+        for (let i = 0; i < 20 && !pending.token; i++) {
+          await new Promise((r) => setTimeout(r, 50))
+        }
+      }
+      if (!pending.token) {
+        throw new Error('missing transfer token')
+      }
+      await uploadFile(
+        this.httpBase,
+        transferId,
+        pending.token,
+        pending.filePath,
+        offset,
+        (bytesSent, bytesTotal) => {
+          this.send({
+            type: 'transfer_progress',
+            transferId,
+            bytesSent,
+            bytesTotal,
+          })
+          this.handlers.onEvent({
+            type: 'transfer_progress',
+            transferId,
+            phase: 'uploading',
+            fileName: path.basename(pending.filePath),
+            bytesSent,
+            bytesTotal,
+          })
+        },
+      )
       this.handlers.onEvent({
         type: 'transfer_progress',
         transferId,
         phase: 'done',
-        fileName: path.basename(filePath),
+        fileName: path.basename(pending.filePath),
+        bytesSent: pending.fileSize,
+        bytesTotal: pending.fileSize,
       })
     } catch (err) {
       this.handlers.onEvent({
@@ -455,6 +809,7 @@ export class LanSession {
         transferId,
         phase: 'fail',
         reason: String(err),
+        recoverable: true,
       })
     } finally {
       this.uploading.delete(transferId)

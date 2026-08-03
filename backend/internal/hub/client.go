@@ -10,14 +10,37 @@ import (
 
 type PeerInfo struct {
 	DeviceID    string `json:"deviceId"`
+	DeviceName  string `json:"deviceName"`
 	DisplayName string `json:"displayName"`
+	UserID      string `json:"userId"`
 	Platform    string `json:"platform"`
 	LastSeen    int64  `json:"lastSeen"`
 }
 
+type DeviceInfo struct {
+	DeviceID   string `json:"deviceId"`
+	DeviceName string `json:"deviceName"`
+	Platform   string `json:"platform"`
+	LastSeen   int64  `json:"lastSeen"`
+}
+
+type UserPresence struct {
+	UserID      string       `json:"userId"`
+	DisplayName string       `json:"displayName"`
+	Devices     []DeviceInfo `json:"devices"`
+}
+
+type GroupInfo struct {
+	GroupID       string   `json:"groupId"`
+	Name          string   `json:"name"`
+	MemberUserIDs []string `json:"memberUserIds"`
+}
+
 type Client struct {
 	DeviceID    string
+	DeviceName  string
 	DisplayName string
+	UserID      string
 	Platform    string
 	LastSeen    time.Time
 	conn        *websocket.Conn
@@ -38,7 +61,9 @@ func NewClient(h *Hub, conn *websocket.Conn) *Client {
 func (c *Client) Info() PeerInfo {
 	return PeerInfo{
 		DeviceID:    c.DeviceID,
+		DeviceName:  c.DeviceName,
 		DisplayName: c.DisplayName,
+		UserID:      c.UserID,
 		Platform:    c.Platform,
 		LastSeen:    c.LastSeen.UnixMilli(),
 	}
@@ -61,6 +86,10 @@ func (c *Client) Touch() {
 	c.mu.Lock()
 	c.LastSeen = time.Now()
 	c.mu.Unlock()
+}
+
+func (c *Client) CloseConn() {
+	_ = c.conn.Close()
 }
 
 func (c *Client) WritePump() {

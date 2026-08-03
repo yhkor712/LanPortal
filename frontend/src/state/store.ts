@@ -1,6 +1,27 @@
+export type DeviceInfo = {
+  deviceId: string
+  deviceName: string
+  platform: string
+  lastSeen: number
+}
+
+export type UserPresence = {
+  userId: string
+  displayName: string
+  devices: DeviceInfo[]
+}
+
+export type GroupInfo = {
+  groupId: string
+  name: string
+  memberUserIds: string[]
+}
+
 export type Peer = {
   deviceId: string
   displayName: string
+  deviceName?: string
+  userId?: string
   platform: string
   lastSeen: number
 }
@@ -30,13 +51,28 @@ export type HistoryItem = {
   fileName?: string
   localPath?: string
   count?: number
-  status?: 'ok' | 'fail'
+  status?: 'ok' | 'fail' | 'interrupted'
   detail?: string
+}
+
+export type TransferProgress = {
+  transferId: string
+  phase: string
+  fileName?: string
+  bytesSent?: number
+  bytesTotal?: number
+  reason?: string
+  recoverable?: boolean
 }
 
 export type AppConfig = {
   deviceId: string
   displayName: string
+  userName?: string
+  userPin?: string
+  userId?: string
+  deviceName?: string
+  roomPin?: string
   discoverToken: string
   udpPort: number
   manualHost: string
@@ -56,7 +92,10 @@ export type AppConfig = {
 export type AppState = {
   deviceId: string
   displayName: string
+  userId: string
   peers: Peer[]
+  users: UserPresence[]
+  groups: GroupInfo[]
   messages: ChatMessage[]
   connection: {
     status: 'connecting' | 'connected' | 'error' | 'disconnected'
@@ -66,16 +105,21 @@ export type AppState = {
   config: Partial<AppConfig>
   receivedFiles: ReceivedFile[]
   history: HistoryItem[]
+  transfers: TransferProgress[]
   lastError?: string
 }
 
 export const initialState: AppState = {
   deviceId: '',
   displayName: '',
+  userId: '',
   peers: [],
+  users: [],
+  groups: [],
   messages: [],
   connection: { status: 'disconnected' },
   config: {},
   receivedFiles: [],
   history: [],
+  transfers: [],
 }

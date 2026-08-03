@@ -7,20 +7,19 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-xl);
   overflow: hidden;
+  isolation: isolate;
   backdrop-filter: blur(40px) saturate(160%);
   -webkit-backdrop-filter: blur(40px) saturate(160%);
   box-shadow: var(--shadow-lg), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
-  animation: panel-in 280ms var(--ease);
+  animation: panel-in 200ms var(--ease);
 }
 
 @keyframes panel-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 
@@ -44,36 +43,13 @@
   min-width: 0;
 }
 
-.brand-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: linear-gradient(145deg, #7ae8ff 0%, #2bb8c4 48%, #0d4a52 100%);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.35);
-  flex-shrink: 0;
-}
-
-.brand-name {
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  color: var(--text);
-}
-
 .status-line {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: -0.01em;
-  margin-top: 1px;
 }
 
 .status-dot {
@@ -216,6 +192,12 @@
   background: var(--accent-soft);
   color: #9ec9ff;
   border-color: rgba(10, 132, 255, 0.22);
+  cursor: pointer;
+}
+
+.info-banner.leaving {
+  animation: toast-out 200ms var(--ease) forwards;
+  pointer-events: none;
 }
 
 .send-pane {
@@ -240,6 +222,30 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+.transfer-progress-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 72px;
+  overflow: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.transfer-progress-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.transfer-progress-reason {
+  opacity: 0.75;
+  word-break: break-all;
 }
 
 .receive-empty {

@@ -10,6 +10,16 @@ export type UiPillSize = 's' | 'm' | 'l'
 export type AppConfig = {
   deviceId: string
   displayName: string
+  /** Login name (person). Defaults to displayName. */
+  userName: string
+  /** Personal PIN to bind multiple devices to same user. */
+  userPin: string
+  /** Server-assigned user id (cached). */
+  userId: string
+  /** Friendly name for this device (PC / laptop). */
+  deviceName: string
+  /** Room PIN required to join the LAN server. */
+  roomPin: string
   discoverToken: string
   udpPort: number
   manualHost: string
@@ -34,6 +44,11 @@ export type AppConfig = {
 const defaults: AppConfig = {
   deviceId: '',
   displayName: '',
+  userName: '',
+  userPin: '0000',
+  userId: '',
+  deviceName: '',
+  roomPin: 'lanportal',
   discoverToken: 'lanportal',
   udpPort: 29765,
   manualHost: '',

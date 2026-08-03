@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Peer, ReceivedFile } from '../state/store'
-import FileReceiveCard from './FileReceiveCard'
+import type { Peer } from '../state/store'
 import ToastBubble, { type ToastKind } from './ToastBubble'
 import './ball.css'
 
@@ -13,39 +12,37 @@ export type BallToast = {
   text: string
   kind: ToastKind
   filePath?: string
+  leaving?: boolean
 }
 
 type Props = {
   status: string
-  receivedFiles: ReceivedFile[]
-  toast: BallToast | null
+  toasts: BallToast[]
   peers: Peer[]
   selfId: string
+  docked: DockSide
   onClick: () => void
   onSendFiles: (paths: string[], toDeviceId: string) => Promise<void>
-  onClearToast: () => void
-  onClearReceivedFiles: () => void
-  onClearReceivedOne?: (transferId: string) => void
+  onCloseToast: (id: string) => void
   onNotify: (msg: string) => void
   onPickerChange: (open: boolean) => void
+  onDragLock?: (locked: boolean) => void
 }
 
 export default function Ball({
   status,
-  receivedFiles,
-  toast,
+  toasts,
   peers,
   selfId,
+  docked,
   onClick,
   onSendFiles,
-  onClearToast,
-  onClearReceivedFiles,
-  onClearReceivedOne,
+  onCloseToast,
   onNotify,
   onPickerChange,
+  onDragLock,
 }: Props) {
   const [dragging, setDragging] = useState(false)
-  const [docked, setDocked] = useState<DockSide>('right')
   const [fileDragOver, setFileDragOver] = useState(false)
   const [pickPaths, setPickPaths] = useState<string[] | null>(null)
   const dragRef = useRef({
@@ -59,27 +56,21 @@ export default function Ball({
   const hitRef = useRef(false)
 
   const others = peers.filter((p) => p.deviceId !== selfId)
-  const hasFiles = receivedFiles.length > 0
-  const hasOverlay = !!(toast || pickPaths || hasFiles)
-
-  useEffect(() => {
-    return window.lanportal.onEvent((raw) => {
-      const evt = raw as Record<string, unknown>
-      if (evt.type === 'ball_settled' || evt.type === 'ball_dock_preview') {
-        const side = evt.docked === 'left' || evt.docked === 'right' ? evt.docked : 'right'
-        setDocked(side)
-      }
-    })
-  }, [])
+  // Orange strictly tracks a draggable file card — once it leaves, the pill calms.
+  const hasFiles = toasts.some((t) => t.kind === 'file' && !t.leaving)
+  const hasOverlay = toasts.length > 0 || !!pickPaths
 
   useEffect(() => {
     onPickerChange(!!pickPaths)
   }, [pickPaths, onPickerChange])
 
-  const setPassthrough = useCallback((on: boolean) => {
-    if (!hasOverlay) return
-    void window.lanportal.setBallMousePassthrough(on)
-  }, [hasOverlay])
+  const setPassthrough = useCallback(
+    (on: boolean) => {
+      if (!hasOverlay) return
+      void window.lanportal.setBallMousePassthrough(on)
+    },
+    [hasOverlay],
+  )
 
   const resolveDropPaths = useCallback(async (files: File[]) => {
     return window.lanportal.pathsFromDrop(files)
@@ -91,7 +82,6 @@ export default function Ball({
         onNotify('无法读取拖入的文件')
         return
       }
-      // Keep folder roots intact — session expands recursively with relative paths.
       const preview = await window.lanportal.expandPaths(paths)
       if (!preview.length) {
         onNotify('没有可发送的文件（空文件夹？）')
@@ -195,8 +185,6 @@ export default function Ball({
     if (!hitRef.current) setPassthrough(true)
   }, [hasOverlay, setPassthrough])
 
-  const sideToast = toast && toast.kind !== 'file' ? toast : null
-
   return (
     <div
       className={`ball-root docked docked-${docked} ${fileDragOver ? 'file-over' : ''} ${hasOverlay ? 'has-overlay' : ''}`}
@@ -220,30 +208,17 @@ export default function Ball({
     >
       <div
         className={`pill ${status} ${hasFiles ? 'has-file' : ''} ${dragging ? 'dragging' : ''} ${fileDragOver ? 'drop-ready' : ''}`}
-        title={
-          hasFiles
-            ? '已收到文件 · 点击展开 · 旁侧卡片可拖出'
-            : '贴边胶囊 · 拖动换边 · 点击展开 · 拖入发送'
-        }
+        title={hasFiles ? '已收到文件' : '点击展开 · 拖入发送'}
         onMouseDown={onBallMouseDown}
         onMouseEnter={onHitEnter}
         onMouseLeave={onHitLeave}
       >
         <span className="pill-core" aria-hidden />
+        {hasFiles && <span className="pill-drop" aria-hidden />}
         {fileDragOver ? <span className="pill-plus" aria-hidden /> : <span className="pill-bar" aria-hidden />}
       </div>
 
       <div className="ball-side" onMouseEnter={onHitEnter} onMouseLeave={onHitLeave}>
-        {hasFiles && !pickPaths && (
-          <FileReceiveCard
-            files={receivedFiles}
-            onShowItem={(p) => void window.lanportal.showItem(p)}
-            onClear={onClearReceivedFiles}
-            onClearOne={onClearReceivedOne}
-            onExpand={onClick}
-          />
-        )}
-
         {pickPaths && (
           <div className="ball-picker">
             <div className="ball-picker-title">发送给</div>
@@ -277,17 +252,27 @@ export default function Ball({
           </div>
         )}
 
-        {sideToast && !pickPaths && (
-          <ToastBubble
-            text={sideToast.text}
-            kind={sideToast.kind}
-            onCopy={async () => {
-              await window.lanportal.writeClipboard(sideToast.text)
-              onClearToast()
-            }}
-            onClose={onClearToast}
-          />
-        )}
+        {!pickPaths &&
+          toasts.map((t) => (
+            <ToastBubble
+              key={t.id}
+              text={t.text}
+              kind={t.kind}
+              filePath={t.filePath}
+              leaving={t.leaving}
+              onCopy={async () => {
+                await window.lanportal.writeClipboard(t.text)
+                onCloseToast(t.id)
+              }}
+              onClose={() => onCloseToast(t.id)}
+              onOpenPanel={t.kind === 'file' ? onClick : undefined}
+              onDragStart={() => onDragLock?.(true)}
+              onDragEnd={(ok) => {
+                onDragLock?.(false)
+                if (ok) onCloseToast(t.id)
+              }}
+            />
+          ))}
       </div>
     </div>
   )

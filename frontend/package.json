@@ -1,6 +1,6 @@
 {
   "name": "lanportal-desktop",
-  "version": "0.2.7",
+  "version": "0.2.13",
   "private": true,
   "description": "LanPortal desktop client — edge pill for LAN transfer",
   "author": "LanPortal",
@@ -75,7 +75,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "LanPortal",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
     },
     "portable": {
       "artifactName": "LanPortal-Portable-${version}.exe"

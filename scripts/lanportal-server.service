@@ -1,0 +1,23 @@
+[Unit]
+Description=LanPortal LAN relay server
+Documentation=https://github.com/lanportal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/lanportal-server
+Restart=on-failure
+RestartSec=3
+Environment=LANPORTAL_BIND_HOST=0.0.0.0
+Environment=LANPORTAL_HTTP_PORT=8787
+Environment=LANPORTAL_UDP_PORT=29765
+Environment=LANPORTAL_TOKEN=lanportal
+# Hardening (safe for a LAN relay)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

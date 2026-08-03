@@ -1,25 +1,49 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChatMessage, Peer } from '../state/store'
-import PeerList from './PeerList'
+import type { ChatMessage, GroupInfo, Peer, UserPresence } from '../state/store'
+import PeerList, { type Target } from './PeerList'
 import './chat.css'
 
 type Props = {
   peers: Peer[]
-  selectedPeer: string
-  onSelectPeer: (id: string) => void
+  users: UserPresence[]
+  groups: GroupInfo[]
+  selected: Target | null
+  onSelect: (t: Target) => void
   messages: ChatMessage[]
   selfId: string
-  onSend: (text: string) => Promise<void>
+  selfUserId: string
+  onSend: (text: string, toDeviceId: string) => Promise<void>
 }
 
-export default function Chat({ peers, selectedPeer, onSelectPeer, messages, selfId, onSend }: Props) {
+function resolveDeviceId(t: Target | null, users: UserPresence[]): string {
+  if (!t) return ''
+  if (t.kind === 'device') return t.deviceId
+  if (t.kind === 'user') {
+    const u = users.find((x) => x.userId === t.userId)
+    return u?.devices[0]?.deviceId || ''
+  }
+  return ''
+}
+
+export default function Chat({
+  peers,
+  users,
+  groups,
+  selected,
+  onSelect,
+  messages,
+  selfId,
+  selfUserId,
+  onSend,
+}: Props) {
   const [text, setText] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
+  const selectedDeviceId = resolveDeviceId(selected, users)
 
   const visible = messages.filter(
     (m) =>
-      (m.fromDeviceId === selfId && m.toDeviceId === selectedPeer) ||
-      (m.fromDeviceId === selectedPeer && m.toDeviceId === selfId),
+      (m.fromDeviceId === selfId && m.toDeviceId === selectedDeviceId) ||
+      (m.fromDeviceId === selectedDeviceId && m.toDeviceId === selfId),
   )
 
   useEffect(() => {
@@ -28,9 +52,18 @@ export default function Chat({ peers, selectedPeer, onSelectPeer, messages, self
 
   return (
     <div className="chat">
-      <PeerList peers={peers} selected={selectedPeer} onSelect={onSelectPeer} compact />
+      <PeerList
+        peers={peers}
+        users={users}
+        groups={groups}
+        selfId={selfId}
+        selfUserId={selfUserId}
+        selected={selected}
+        onSelect={onSelect}
+        compact
+      />
       <div className="chat-log">
-        {!selectedPeer ? (
+        {!selectedDeviceId ? (
           <div className="chat-empty">
             <div className="chat-empty-icon" aria-hidden>
               ⌒
@@ -38,26 +71,15 @@ export default function Chat({ peers, selectedPeer, onSelectPeer, messages, self
             <div className="chat-empty-title">选择一位在线用户</div>
             <div className="chat-empty-hint">局域网内发现设备后，即可开始对话</div>
           </div>
-        ) : visible.length === 0 ? (
+        ) : !visible.length ? (
           <div className="chat-empty">
-            <div className="chat-empty-icon" aria-hidden>
-              ✎
-            </div>
-            <div className="chat-empty-title">开始对话</div>
-            <div className="chat-empty-hint">消息仅在双方在线时即时送达</div>
+            <div className="chat-empty-title">还没有消息</div>
+            <div className="chat-empty-hint">打个招呼吧</div>
           </div>
         ) : (
           visible.map((m) => (
-            <div key={m.messageId} className={`bubble ${m.fromDeviceId === selfId ? 'me' : 'them'}`}>
-              <div className="bubble-text">{m.text}</div>
-              {m.fromDeviceId !== selfId && (
-                <button
-                  className="ghost copy-btn"
-                  onClick={() => void window.lanportal.writeClipboard(m.text)}
-                >
-                  复制
-                </button>
-              )}
+            <div key={m.messageId} className={`bubble ${m.fromDeviceId === selfId ? 'mine' : ''}`}>
+              {m.text}
             </div>
           ))
         )}
@@ -67,18 +89,19 @@ export default function Chat({ peers, selectedPeer, onSelectPeer, messages, self
         className="chat-input"
         onSubmit={(e) => {
           e.preventDefault()
-          const t = text.trim()
-          if (!t || !selectedPeer) return
-          void onSend(t).then(() => setText(''))
+          const v = text.trim()
+          if (!v || !selectedDeviceId) return
+          void onSend(v, selectedDeviceId)
+          setText('')
         }}
       >
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={selectedPeer ? '输入消息…' : '先选择在线用户'}
-          disabled={!selectedPeer}
+          placeholder={selectedDeviceId ? '输入消息…' : '先选择用户'}
+          disabled={!selectedDeviceId}
         />
-        <button type="submit" disabled={!selectedPeer || !text.trim()}>
+        <button type="submit" disabled={!selectedDeviceId || !text.trim()}>
           发送
         </button>
       </form>

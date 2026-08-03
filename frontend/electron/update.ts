@@ -188,7 +188,12 @@ function downloadFile(
 
 function launchInstaller(installerPath: string, silent: boolean) {
   if (process.platform === 'win32') {
-    const args = silent ? ['/S'] : []
+    // These flags are understood by the electron-builder NSIS installer:
+    //  --updated   : treat as an in-place update (skip first-run prompts)
+    //  /S          : silent, no wizard
+    //  --force-run : relaunch the app automatically once install finishes
+    // Together they give the "update then reopen automatically" behaviour.
+    const args = silent ? ['--updated', '/S', '--force-run'] : ['--force-run']
     const child = spawn(installerPath, args, {
       detached: true,
       stdio: 'ignore',

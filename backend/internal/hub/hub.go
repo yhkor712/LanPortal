@@ -9,10 +9,11 @@ import (
 var ErrSendBufferFull = errors.New("send buffer full")
 
 type Hub struct {
-	mu       sync.RWMutex
-	clients  map[string]*Client
-	ttl      time.Duration
-	onLeave  func(deviceID string)
+	mu      sync.RWMutex
+	clients map[string]*Client
+	ttl     time.Duration
+	onLeave func(deviceID string)
+	groups  func() []GroupInfo
 }
 
 func New(ttlSeconds int) *Hub {
@@ -26,6 +27,10 @@ func New(ttlSeconds int) *Hub {
 
 func (h *Hub) SetOnLeave(fn func(deviceID string)) {
 	h.onLeave = fn
+}
+
+func (h *Hub) SetGroupsProvider(fn func() []GroupInfo) {
+	h.groups = fn
 }
 
 func (h *Hub) Register(c *Client) {
@@ -62,6 +67,31 @@ func (h *Hub) Get(deviceID string) (*Client, bool) {
 	return c, ok
 }
 
+// OnlineDevicesForUser returns online devices for a user, excluding excludeDeviceID.
+func (h *Hub) OnlineDevicesForUser(userID, excludeDeviceID string) []*Client {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	out := make([]*Client, 0)
+	for _, c := range h.clients {
+		if c.UserID == userID && c.DeviceID != "" && c.DeviceID != excludeDeviceID {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// PreferredDeviceForUser picks any online device for the user.
+func (h *Hub) PreferredDeviceForUser(userID string) (*Client, bool) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for _, c := range h.clients {
+		if c.UserID == userID && c.DeviceID != "" {
+			return c, true
+		}
+	}
+	return nil, false
+}
+
 func (h *Hub) Online() []PeerInfo {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -75,10 +105,51 @@ func (h *Hub) Online() []PeerInfo {
 	return out
 }
 
+func (h *Hub) OnlineUsers() []UserPresence {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	byUser := map[string]*UserPresence{}
+	order := make([]string, 0)
+	for _, c := range h.clients {
+		if c.DeviceID == "" || c.UserID == "" {
+			continue
+		}
+		u, ok := byUser[c.UserID]
+		if !ok {
+			u = &UserPresence{
+				UserID:      c.UserID,
+				DisplayName: c.DisplayName,
+				Devices:     []DeviceInfo{},
+			}
+			byUser[c.UserID] = u
+			order = append(order, c.UserID)
+		}
+		name := c.DeviceName
+		if name == "" {
+			name = c.DisplayName
+		}
+		u.Devices = append(u.Devices, DeviceInfo{
+			DeviceID:   c.DeviceID,
+			DeviceName: name,
+			Platform:   c.Platform,
+			LastSeen:   c.LastSeen.UnixMilli(),
+		})
+	}
+	out := make([]UserPresence, 0, len(order))
+	for _, id := range order {
+		out = append(out, *byUser[id])
+	}
+	return out
+}
+
 func (h *Hub) BroadcastPresence() {
 	msg := map[string]any{
 		"type":  "presence",
 		"peers": h.Online(),
+		"users": h.OnlineUsers(),
+	}
+	if h.groups != nil {
+		msg["groups"] = h.groups()
 	}
 	h.BroadcastJSON(msg)
 }

@@ -8,20 +8,57 @@ type Props = {
   onClear: () => void
   onClearOne?: (transferId: string) => void
   onExpand?: () => void
+  onDragStart?: () => void
+  onDragEnd?: (ok: boolean) => void
   compact?: boolean
+  dismissLabel?: string
 }
 
-/** Dedicated receive surface — press-and-drag to pull file(s) out. */
+function FileRow({
+  file,
+  onClearOne,
+  onDragStart,
+  onDragEnd,
+}: {
+  file: ReceivedFile
+  onClearOne?: (transferId: string) => void
+  onDragStart?: () => void
+  onDragEnd?: (ok: boolean) => void
+}) {
+  const dragRef = useDragOutRef(file.localPath, {
+    onDragStart,
+    onDragEnd: (ok) => {
+      onDragEnd?.(ok)
+      if (ok) onClearOne?.(file.transferId)
+    },
+  })
+  return (
+    <li>
+      <div ref={dragRef} className="file-receive-list-name">
+        {file.fileName}
+      </div>
+      {onClearOne && (
+        <button type="button" className="ghost" onClick={() => onClearOne(file.transferId)}>
+          ×
+        </button>
+      )}
+    </li>
+  )
+}
+
 export default function FileReceiveCard({
   files,
   onShowItem,
   onClear,
   onClearOne,
   onExpand,
+  onDragStart,
+  onDragEnd,
   compact = false,
+  dismissLabel = '收起',
 }: Props) {
   const paths = files.map((f) => f.localPath)
-  const dragRef = useDragOutRef(paths)
+  const dragRef = useDragOutRef(paths, { onDragStart, onDragEnd })
 
   if (!files.length) return null
 
@@ -38,53 +75,29 @@ export default function FileReceiveCard({
           </button>
         )}
       </div>
-      <div className="file-receive-name" title={title}>
+      <div ref={dragRef} className="file-receive-name">
         {title}
       </div>
       {files.length > 1 && (
         <ul className="file-receive-list">
           {files.slice(0, 6).map((f) => (
-            <li key={f.transferId}>
-              <span className="file-receive-list-name">{f.fileName}</span>
-              {onClearOne && (
-                <button type="button" className="ghost" onClick={() => onClearOne(f.transferId)}>
-                  ×
-                </button>
-              )}
-            </li>
+            <FileRow
+              key={f.transferId}
+              file={f}
+              onClearOne={onClearOne}
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+            />
           ))}
           {files.length > 6 && <li className="file-receive-more">…还有 {files.length - 6} 个</li>}
         </ul>
       )}
-      <div
-        ref={dragRef}
-        className="file-receive-drag"
-        role="button"
-        tabIndex={0}
-        title="按住拖到桌面或文件夹"
-      >
-        <span className="file-receive-drag-icon" aria-hidden>
-          ⋮⋮
-        </span>
-        <span>{files.length > 1 ? `按住拖出全部 ${files.length} 个` : '按住拖出到桌面'}</span>
-      </div>
       <div className="file-receive-actions">
-        {files.length === 1 && (
-          <button type="button" className="ghost" onClick={() => onShowItem(files[0].localPath)}>
-            打开位置
-          </button>
-        )}
-        {files.length > 1 && (
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => onShowItem(files[0].localPath)}
-          >
-            打开文件夹
-          </button>
-        )}
+        <button type="button" className="ghost" onClick={() => onShowItem(files[0].localPath)}>
+          打开文件夹
+        </button>
         <button type="button" className="ghost" onClick={onClear}>
-          全部清除
+          {dismissLabel}
         </button>
       </div>
     </div>

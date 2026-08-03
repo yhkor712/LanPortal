@@ -90,9 +90,29 @@
   line-height: 1.35;
 }
 
-.history-open {
-  align-self: flex-start;
+.history-item.kind-transfer .history-drag {
+  cursor: grab;
+  padding: 6px 8px;
+  margin: 2px -4px 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(232, 163, 23, 0.28);
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.history-item.kind-transfer .history-drag:active {
+  cursor: grabbing;
+  background: rgba(232, 163, 23, 0.12);
+}
+
+.history-actions {
+  display: flex;
+  gap: 6px;
   margin-top: 4px;
+}
+
+.history-open {
   font-size: 11px;
   padding: 3px 8px;
 }
