@@ -117,6 +117,10 @@ export default function App() {
         const side = evt.docked === 'left' || evt.docked === 'right' ? evt.docked : null
         if (side) setDockSide(side)
       }
+      if (evt.type === 'window_focus') {
+        document.documentElement.classList.toggle('is-blurred', evt.focused === false)
+        return
+      }
       switch (evt.type) {
         case 'connection':
           setState((s) => ({

@@ -24,6 +24,11 @@ import { ensureCacheDir, expandFilePaths, expandFileEntries } from './transfer'
 import { checkForUpdates, downloadAndInstallUpdate } from './update'
 import { loadHistory, clearHistory } from './history'
 
+// Windows: keep transparent windows from painting an opaque white sheet when blurred.
+if (process.platform === 'win32') {
+  app.commandLine.appendSwitch('enable-transparent-visuals')
+}
+
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let session: LanSession | null = null
@@ -533,9 +538,18 @@ app.whenReady().then(async () => {
   })
 
   mainWindow.on('blur', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setBackgroundColor('#00000000')
+    }
     // keep expanded if user is interacting with dialogs; soft collapse
     if (expanded) {
       // do not auto-collapse immediately on blur during file dialogs
+    }
+  })
+
+  mainWindow.on('focus', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setBackgroundColor('#00000000')
     }
   })
 })

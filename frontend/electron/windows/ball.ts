@@ -174,11 +174,13 @@ export function createBallWindow(preload: string, isDev: boolean): BrowserWindow
     title: '',
     frame: false,
     transparent: true,
+    // Fully transparent; near-black alpha can flash white on Windows blur.
     backgroundColor: '#00000000',
     alwaysOnTop: true,
     resizable: false,
     skipTaskbar: true,
     hasShadow: false,
+    thickFrame: false,
     show: false,
     webPreferences: {
       preload,
@@ -192,7 +194,24 @@ export function createBallWindow(preload: string, isDev: boolean): BrowserWindow
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.setAlwaysOnTop(true, 'screen-saver')
 
+  // Windows: transparent BrowserWindow often paints white when unfocused.
+  // Re-assert clear background and notify renderer to drop backdrop-filter.
+  const keepClear = () => {
+    if (win.isDestroyed()) return
+    win.setBackgroundColor('#00000000')
+  }
+  win.on('blur', () => {
+    keepClear()
+    if (!win.isDestroyed()) win.webContents.send('lan:event', { type: 'window_focus', focused: false })
+  })
+  win.on('focus', () => {
+    keepClear()
+    if (!win.isDestroyed()) win.webContents.send('lan:event', { type: 'window_focus', focused: true })
+  })
+  win.on('show', keepClear)
+
   win.once('ready-to-show', () => {
+    keepClear()
     win.show()
     win.focus()
   })
