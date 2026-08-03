@@ -36,7 +36,7 @@ func (h *Hub) SetGroupsProvider(fn func() []GroupInfo) {
 func (h *Hub) Register(c *Client) {
 	h.mu.Lock()
 	if old, ok := h.clients[c.DeviceID]; ok && old != c {
-		close(old.send)
+		old.closeSend()
 		_ = old.conn.Close()
 	}
 	h.clients[c.DeviceID] = c
@@ -47,13 +47,16 @@ func (h *Hub) Register(c *Client) {
 func (h *Hub) Unregister(c *Client) {
 	h.mu.Lock()
 	cur, ok := h.clients[c.DeviceID]
-	if !ok || cur != c {
-		h.mu.Unlock()
+	registered := ok && cur == c
+	if registered {
+		delete(h.clients, c.DeviceID)
+	}
+	h.mu.Unlock()
+	// Always close send so WritePump exits even if never registered.
+	c.closeSend()
+	if !registered {
 		return
 	}
-	delete(h.clients, c.DeviceID)
-	close(c.send)
-	h.mu.Unlock()
 	if h.onLeave != nil {
 		h.onLeave(c.DeviceID)
 	}
@@ -132,7 +135,7 @@ func (h *Hub) OnlineUsers() []UserPresence {
 			DeviceID:   c.DeviceID,
 			DeviceName: name,
 			Platform:   c.Platform,
-			LastSeen:   c.LastSeen.UnixMilli(),
+			LastSeen:   c.Info().LastSeen,
 		})
 	}
 	out := make([]UserPresence, 0, len(order))

@@ -215,19 +215,26 @@ function settleCollapsed() {
 /**
  * Expand: grow window first, then swap UI (pill is fixed-size so no stretch flash).
  * Collapse: swap UI to pill first, then shrink after paint (avoids panel ghost in tiny window).
+ * Opaque interim background avoids Windows white flash on transparent HWND resize.
  */
 function setExpandedState(next: boolean) {
   if (!mainWindow) return
   clearCollapseTimer()
   expanded = next
   if (next) {
+    mainWindow.setBackgroundColor('#1c1c1e')
     expandWindow(mainWindow)
     mainWindow.webContents.send('lan:event', { type: 'ui', expanded: true })
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor('#00000000')
+    }, 120)
   } else {
+    mainWindow.setBackgroundColor('#1c1c1e')
     mainWindow.webContents.send('lan:event', { type: 'ui', expanded: false })
     collapseTimer = setTimeout(() => {
       collapseTimer = null
       settleCollapsed()
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor('#00000000')
     }, 48)
   }
 }
@@ -243,7 +250,22 @@ function registerIpc() {
     const prev = getConfig()
     const next = saveConfig(patch)
     app.setLoginItemSettings({ openAtLogin: !!next.openAtLogin })
-    await connectWithConfig(next)
+    const needsReconnect =
+      prev.manualHost !== next.manualHost ||
+      prev.manualPort !== next.manualPort ||
+      prev.discoverToken !== next.discoverToken ||
+      prev.udpPort !== next.udpPort ||
+      prev.roomPin !== next.roomPin ||
+      prev.userName !== next.userName ||
+      prev.userPin !== next.userPin ||
+      prev.displayName !== next.displayName ||
+      prev.deviceName !== next.deviceName ||
+      prev.deviceId !== next.deviceId
+    if (needsReconnect) {
+      await connectWithConfig(next)
+    } else {
+      session?.setConfig(next)
+    }
     if (
       mainWindow &&
       !expanded &&

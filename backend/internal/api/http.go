@@ -94,6 +94,10 @@ func (s *Server) onMessage(c *hub.Client, data []byte) {
 	if err := json.Unmarshal(data, &msg); err != nil {
 		return
 	}
+	if msg.Type != "register" && c.DeviceID == "" {
+		_ = c.SendJSON(map[string]any{"type": "error", "reason": "not_registered"})
+		return
+	}
 	switch msg.Type {
 	case "register":
 		s.handleRegister(c, msg)
@@ -282,9 +286,20 @@ func (s *Server) handleTransferOffer(c *hub.Client, msg envelope) {
 }
 
 func (s *Server) handleTransferAccept(c *hub.Client, msg envelope) {
-	_ = s.Relay.Accept(msg.TransferID)
 	sess, err := s.Relay.Get(msg.TransferID)
 	if err != nil {
+		return
+	}
+	if sess.Meta.ToDeviceID != c.DeviceID {
+		_ = c.SendJSON(map[string]any{
+			"type":        "transfer_fail",
+			"transferId":  msg.TransferID,
+			"reason":      "forbidden",
+			"recoverable": false,
+		})
+		return
+	}
+	if err := s.Relay.Accept(msg.TransferID, msg.Offset); err != nil {
 		return
 	}
 	payload := map[string]any{
@@ -298,7 +313,14 @@ func (s *Server) handleTransferAccept(c *hub.Client, msg envelope) {
 	_ = s.Hub.SendTo(sess.Meta.FromDeviceID, payload)
 }
 
-func (s *Server) handleTransferReject(_ *hub.Client, msg envelope) {
+func (s *Server) handleTransferReject(c *hub.Client, msg envelope) {
+	sess, err := s.Relay.Get(msg.TransferID)
+	if err != nil {
+		return
+	}
+	if sess.Meta.ToDeviceID != c.DeviceID {
+		return
+	}
 	reason := msg.Reason
 	if reason == "" {
 		reason = "user_rejected"
@@ -317,7 +339,10 @@ func (s *Server) handleTransferResume(c *hub.Client, msg envelope) {
 		})
 		return
 	}
-	if err := s.Relay.ResetPipe(msg.TransferID); err != nil {
+	if sess.Meta.ToDeviceID != c.DeviceID && sess.Meta.FromDeviceID != c.DeviceID {
+		return
+	}
+	if err := s.Relay.ResetPipe(msg.TransferID, msg.Offset); err != nil {
 		_ = c.SendJSON(map[string]any{
 			"type":        "transfer_fail",
 			"transferId":  msg.TransferID,
@@ -480,7 +505,9 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request, id, toke
 		s.Relay.Fail(id, "pipe_error", true)
 		return
 	}
-	s.Relay.MarkComplete(id)
+	if err := s.Relay.TryComplete(id); err != nil {
+		return
+	}
 }
 
 // WireRelayCallbacks wires relay callbacks to hub broadcasts.

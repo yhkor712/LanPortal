@@ -15,6 +15,8 @@ type Props = {
   selected: Target | null
   onSelect: (target: Target) => void
   compact?: boolean
+  /** Hide group targets (e.g. chat is device-only). */
+  hideGroups?: boolean
 }
 
 export default function PeerList({
@@ -26,6 +28,7 @@ export default function PeerList({
   selected,
   onSelect,
   compact,
+  hideGroups,
 }: Props) {
   const myDevices = users
     .find((u) => u.userId === selfUserId)
@@ -127,7 +130,7 @@ export default function PeerList({
         </div>
       )}
 
-      {groups.length > 0 && (
+      {!!groups.length && !hideGroups && (
         <div className="peer-section">
           {!compact && <div className="peer-section-title">群组</div>}
           {groups.map((g) => {

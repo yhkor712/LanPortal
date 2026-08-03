@@ -121,6 +121,10 @@ export default function App() {
         document.documentElement.classList.toggle('is-blurred', evt.focused === false)
         return
       }
+      if (evt.type === 'ui') {
+        // Heal sticky blur class when expanding/collapsing.
+        document.documentElement.classList.toggle('is-blurred', !document.hasFocus())
+      }
       switch (evt.type) {
         case 'connection':
           setState((s) => ({

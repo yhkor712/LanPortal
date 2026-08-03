@@ -9,6 +9,7 @@
     "dev": "vite",
     "dev:safe": "npm run build && set LANPORTAL_LOAD_BUILT=1&& electron .",
     "build": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.json --noEmit && vite build",
+    "test": "vitest run",
     "preview": "vite preview",
     "start": "electron .",
     "pack": "npm run build && electron-builder --win",
@@ -33,7 +34,8 @@
     "typescript": "^5.8.2",
     "vite": "^6.2.2",
     "vite-plugin-electron": "^0.29.0",
-    "vite-plugin-electron-renderer": "^0.14.6"
+    "vite-plugin-electron-renderer": "^0.14.6",
+    "vitest": "^3.2.7"
   },
   "build": {
     "appId": "com.lanportal.desktop",

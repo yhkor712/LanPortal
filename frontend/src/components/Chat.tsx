@@ -59,8 +59,12 @@ export default function Chat({
         selfId={selfId}
         selfUserId={selfUserId}
         selected={selected}
-        onSelect={onSelect}
+        onSelect={(t) => {
+          if (t.kind === 'group') return
+          onSelect(t)
+        }}
         compact
+        hideGroups
       />
       <div className="chat-log">
         {!selectedDeviceId ? (

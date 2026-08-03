@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { createWriteStream, createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { getConfig } from './config'
+import { sanitizeSegment, normalizeRelativeParts } from './pathUtil'
 
 export type FileEntry = {
   path: string
@@ -37,20 +38,9 @@ export function ensureCacheDir() {
   fs.mkdirSync(resolveSaveDir(), { recursive: true })
 }
 
-function sanitizeSegment(name: string) {
-  return name.replace(/[<>:"|?*\u0000-\u001f]/g, '_').replace(/^\.+$/, '_') || 'file'
-}
-
 /** Resolve destination under saveDir, creating nested folders for relative paths. */
 export function uniqueDestPath(dir: string, relativeName: string) {
-  const parts = relativeName
-    .replace(/\\/g, '/')
-    .split('/')
-    .map((p) => p.trim())
-    .filter((p) => p && p !== '.' && p !== '..')
-    .map(sanitizeSegment)
-
-  if (!parts.length) parts.push('file')
+  const parts = normalizeRelativeParts(relativeName)
 
   const filePart = parts[parts.length - 1]
   const subDir = parts.length > 1 ? path.join(dir, ...parts.slice(0, -1)) : dir
@@ -267,7 +257,7 @@ export async function downloadFile(
   })
 
   let lastErr: Error | null = null
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     try {
       const res = await fetch(url, {
         headers: {
@@ -299,6 +289,10 @@ export async function downloadFile(
       })
       await pipeline(nodeStream, fileStream)
       onProgress?.(fileSize || received, fileSize || received)
+      const finalSize = fs.existsSync(partial) ? fs.statSync(partial).size : received
+      if (fileSize > 0 && finalSize < fileSize) {
+        throw new Error(`incomplete download: ${finalSize}/${fileSize}`)
+      }
 
       const dest = uniqueDestPath(dir, fileName)
       fs.renameSync(partial, dest)

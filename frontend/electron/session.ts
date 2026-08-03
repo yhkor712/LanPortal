@@ -122,10 +122,19 @@ export class LanSession {
   private confirmTimer: NodeJS.Timeout | null = null
   private confirming = false
   private resumeTimers = new Map<string, NodeJS.Timeout>()
+  private resumeAttempts = new Map<string, number>()
+  private uploadWaiters = new Map<
+    string,
+    { resolve: () => void; reject: (e: Error) => void; timer: NodeJS.Timeout }
+  >()
 
   constructor(cfg: AppConfig, handlers: Handlers) {
     this.cfg = cfg
     this.handlers = handlers
+  }
+
+  setConfig(cfg: AppConfig) {
+    this.cfg = cfg
   }
 
   get httpBase() {
@@ -145,6 +154,21 @@ export class LanSession {
       const ws = new WebSocket(url)
       this.ws = ws
       let settled = false
+      const finish = (err?: Error) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        if (err) reject(err)
+        else resolve()
+      }
+      const timer = setTimeout(() => {
+        try {
+          ws.close()
+        } catch {
+          /* ignore */
+        }
+        finish(new Error('连接超时：未收到 register_ok'))
+      }, 8000)
       ws.on('open', () => {
         const userName = this.cfg.userName || this.cfg.displayName || os.hostname()
         const userPin = this.cfg.userPin || '0000'
@@ -162,28 +186,19 @@ export class LanSession {
       })
       ws.on('message', (data) => {
         void this.onMessage(data.toString('utf8'), () => {
-          if (!settled) {
-            settled = true
-            this.startHeartbeat()
-            this.handlers.onEvent({ type: 'connection', status: 'connected', host: hello.host })
-            resolve()
-          }
+          this.startHeartbeat()
+          this.handlers.onEvent({ type: 'connection', status: 'connected', host: hello.host })
+          finish()
         })
       })
       ws.on('close', () => {
         this.stopHeartbeat()
         this.handlers.onEvent({ type: 'connection', status: 'disconnected' })
-        if (!settled) {
-          settled = true
-          reject(new Error('connection closed before register_ok'))
-        }
+        finish(new Error('connection closed before register_ok'))
       })
       ws.on('error', (err) => {
         this.handlers.onEvent({ type: 'connection', status: 'error', message: String(err) })
-        if (!settled) {
-          settled = true
-          reject(err)
-        }
+        finish(err instanceof Error ? err : new Error(String(err)))
       })
     })
   }
@@ -252,29 +267,42 @@ export class LanSession {
       throw new Error('没有可发送的文件（空文件夹？）')
     }
     let sent = 0
+    const errors: string[] = []
     for (const entry of entries) {
-      await this.offerAndUpload(entry, { toDeviceId })
-      sent++
+      try {
+        await this.offerAndUpload(entry, { toDeviceId })
+        sent++
+      } catch (err) {
+        errors.push(`${entry.relativePath}: ${String(err)}`)
+      }
     }
     saveConfig({ lastSendToDeviceId: toDeviceId })
-    this.handlers.onEvent({ type: 'send_ok', count: sent, toDeviceId })
-    const items = appendHistory({
-      kind: 'transfer',
-      ts: Date.now(),
-      peerId: toDeviceId,
-      peerName: this.peerName(toDeviceId),
-      direction: 'out',
-      fileName: entries.length === 1 ? entries[0].relativePath : `${entries.length} 个文件`,
-      count: sent,
-      status: 'ok',
-    })
-    this.handlers.onEvent({ type: 'history', items })
+    if (sent > 0) {
+      this.handlers.onEvent({ type: 'send_ok', count: sent, toDeviceId })
+      const items = appendHistory({
+        kind: 'transfer',
+        ts: Date.now(),
+        peerId: toDeviceId,
+        peerName: this.peerName(toDeviceId),
+        direction: 'out',
+        fileName: entries.length === 1 ? entries[0].relativePath : `${sent}/${entries.length} 个文件`,
+        count: sent,
+        status: errors.length ? 'fail' : 'ok',
+        detail: errors.length ? errors.slice(0, 3).join('; ') : undefined,
+      })
+      this.handlers.onEvent({ type: 'history', items })
+    }
+    if (errors.length && sent === 0) {
+      throw new Error(errors[0])
+    }
+    if (errors.length) {
+      this.handlers.onEvent({ type: 'send_fail', reason: `${errors.length} 个文件失败` })
+    }
   }
 
   async sendFilesToUser(filePaths: string[], toUserId: string) {
     const user = this.users.find((u) => u.userId === toUserId)
     if (!user?.devices.length) throw new Error('对方不在线')
-    // Prefer a device that is not self; else any
     const dest =
       user.devices.find((d) => d.deviceId !== this.cfg.deviceId) || user.devices[0]
     await this.sendFiles(filePaths, dest.deviceId)
@@ -291,12 +319,20 @@ export class LanSession {
       targets.push(user.devices[0].deviceId)
     }
     if (!targets.length) throw new Error('群组内没有其他在线成员')
-    let total = 0
+    let okDevices = 0
+    const fails: string[] = []
     for (const deviceId of targets) {
-      await this.sendFiles(filePaths, deviceId)
-      total++
+      try {
+        await this.sendFiles(filePaths, deviceId)
+        okDevices++
+      } catch (err) {
+        fails.push(`${this.peerName(deviceId)}: ${String(err)}`)
+      }
     }
-    this.handlers.onEvent({ type: 'send_ok', count: total, toDeviceId: groupId })
+    if (okDevices > 0) {
+      this.handlers.onEvent({ type: 'send_ok', count: okDevices, toDeviceId: groupId })
+    }
+    if (fails.length && okDevices === 0) throw new Error(fails[0])
   }
 
   async offerAndUpload(entry: FileEntry, target: { toDeviceId?: string; toUserId?: string }) {
@@ -307,6 +343,13 @@ export class LanSession {
     const transferId = randomUUID()
     const fileName = entry.relativePath || path.basename(entry.path)
     this.pendingUploads.set(transferId, { filePath: entry.path, token: '', fileSize: stat.size })
+    const done = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.uploadWaiters.delete(transferId)
+        reject(new Error('等待对方接收超时'))
+      }, 15 * 60 * 1000)
+      this.uploadWaiters.set(transferId, { resolve, reject, timer })
+    })
     this.send({
       type: 'transfer_offer',
       transferId,
@@ -325,6 +368,7 @@ export class LanSession {
       bytesSent: 0,
       bytesTotal: stat.size,
     })
+    await done
   }
 
   async acceptTransfer(transferId: string) {
@@ -340,6 +384,8 @@ export class LanSession {
       toDeviceId: this.cfg.deviceId,
       offset,
     })
+    // Let server mark accepted before GET (avoids 409 churn).
+    await new Promise((r) => setTimeout(r, 80))
     await this.resumeDownload(transferId)
   }
 
@@ -445,6 +491,20 @@ export class LanSession {
 
   private scheduleResume(transferId: string) {
     if (this.resumeTimers.has(transferId)) return
+    const attempts = (this.resumeAttempts.get(transferId) || 0) + 1
+    this.resumeAttempts.set(transferId, attempts)
+    if (attempts > 8) {
+      this.pendingOffers.delete(transferId)
+      this.handlers.onEvent({
+        type: 'transfer_progress',
+        transferId,
+        phase: 'fail',
+        reason: '续传次数过多，请重新发送',
+        recoverable: false,
+      })
+      return
+    }
+    const delay = Math.min(1500 * attempts, 8000)
     const timer = setTimeout(() => {
       this.resumeTimers.delete(transferId)
       const offer = this.pendingOffers.get(transferId)
@@ -464,8 +524,17 @@ export class LanSession {
         bytesTotal: offer.fileSize,
         recoverable: true,
       })
-    }, 1500)
+    }, delay)
     this.resumeTimers.set(transferId, timer)
+  }
+
+  private settleUploadWaiter(transferId: string, err?: Error) {
+    const w = this.uploadWaiters.get(transferId)
+    if (!w) return
+    clearTimeout(w.timer)
+    this.uploadWaiters.delete(transferId)
+    if (err) w.reject(err)
+    else w.resolve()
   }
 
   private send(obj: Record<string, unknown>) {
@@ -650,9 +719,11 @@ export class LanSession {
         if (!recoverable) {
           this.pendingUploads.delete(transferId)
           this.pendingOffers.delete(transferId)
+          this.resumeAttempts.delete(transferId)
           const t = this.resumeTimers.get(transferId)
           if (t) clearTimeout(t)
           this.resumeTimers.delete(transferId)
+          this.settleUploadWaiter(transferId, new Error(String(msg.reason || 'transfer_fail')))
         } else if (this.pendingOffers.has(transferId)) {
           this.scheduleResume(transferId)
         }
@@ -765,7 +836,7 @@ export class LanSession {
   private async runUpload(transferId: string, pending: PendingUpload, offset: number) {
     try {
       if (!pending.token) {
-        for (let i = 0; i < 20 && !pending.token; i++) {
+        for (let i = 0; i < 40 && !pending.token; i++) {
           await new Promise((r) => setTimeout(r, 50))
         }
       }
@@ -795,6 +866,8 @@ export class LanSession {
           })
         },
       )
+      this.pendingUploads.delete(transferId)
+      this.settleUploadWaiter(transferId)
       this.handlers.onEvent({
         type: 'transfer_progress',
         transferId,
@@ -804,11 +877,13 @@ export class LanSession {
         bytesTotal: pending.fileSize,
       })
     } catch (err) {
+      const reason = String(err)
+      this.settleUploadWaiter(transferId, err instanceof Error ? err : new Error(reason))
       this.handlers.onEvent({
         type: 'transfer_progress',
         transferId,
         phase: 'fail',
-        reason: String(err),
+        reason,
         recoverable: true,
       })
     } finally {

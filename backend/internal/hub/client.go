@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -47,6 +48,7 @@ type Client struct {
 	send        chan []byte
 	hub         *Hub
 	mu          sync.Mutex
+	sendOnce    sync.Once
 }
 
 func NewClient(h *Hub, conn *websocket.Conn) *Client {
@@ -59,6 +61,8 @@ func NewClient(h *Hub, conn *websocket.Conn) *Client {
 }
 
 func (c *Client) Info() PeerInfo {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return PeerInfo{
 		DeviceID:    c.DeviceID,
 		DeviceName:  c.DeviceName,
@@ -69,11 +73,22 @@ func (c *Client) Info() PeerInfo {
 	}
 }
 
-func (c *Client) SendJSON(v any) error {
+func (c *Client) closeSend() {
+	c.sendOnce.Do(func() {
+		close(c.send)
+	})
+}
+
+func (c *Client) SendJSON(v any) (err error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if recover() != nil {
+			err = errors.New("send closed")
+		}
+	}()
 	select {
 	case c.send <- b:
 		return nil
@@ -89,6 +104,7 @@ func (c *Client) Touch() {
 }
 
 func (c *Client) CloseConn() {
+	c.closeSend()
 	_ = c.conn.Close()
 }
 

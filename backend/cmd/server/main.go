@@ -30,6 +30,9 @@ func main() {
 	apiServer := &api.Server{Hub: h, Relay: relay, Identity: store}
 	apiServer.WireRelayCallbacks()
 	h.SetGroupsProvider(apiServer.GroupsPresence)
+	h.SetOnLeave(func(deviceID string) {
+		relay.FailDeviceTransfers(deviceID, "offline")
+	})
 
 	udp := &discovery.Server{
 		UDPPort:       cfg.UDPPort,
