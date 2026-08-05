@@ -1,0 +1,131 @@
+{
+  "users": {
+    "2526b9fac1e72185f990e4470494e685": {
+      "id": "2526b9fac1e72185f990e4470494e685",
+      "displayName": "diagcheck",
+      "pinHash": "498daee766ba47f1ffa662bf51b0a4e2bc83b0af91bac240ebc7bf27eab86888",
+      "createdAt": 1785777454727
+    },
+    "ac0e202827cd7e390eab3257638f430c": {
+      "id": "ac0e202827cd7e390eab3257638f430c",
+      "displayName": "watch",
+      "pinHash": "498daee766ba47f1ffa662bf51b0a4e2bc83b0af91bac240ebc7bf27eab86888",
+      "createdAt": 1785777513352
+    },
+    "cfd8c14e01befc38fd68c9dd00290af5": {
+      "id": "cfd8c14e01befc38fd68c9dd00290af5",
+      "displayName": "watch2",
+      "pinHash": "498daee766ba47f1ffa662bf51b0a4e2bc83b0af91bac240ebc7bf27eab86888",
+      "createdAt": 1785778346269
+    },
+    "d30d6d7d88160ef83a89e36f85ad4b03": {
+      "id": "d30d6d7d88160ef83a89e36f85ad4b03",
+      "displayName": "probe",
+      "pinHash": "498daee766ba47f1ffa662bf51b0a4e2bc83b0af91bac240ebc7bf27eab86888",
+      "createdAt": 1785776725176
+    },
+    "d779c14ef5d2f70a604fb9dbbebff7c8": {
+      "id": "d779c14ef5d2f70a604fb9dbbebff7c8",
+      "displayName": "diaguser",
+      "pinHash": "498daee766ba47f1ffa662bf51b0a4e2bc83b0af91bac240ebc7bf27eab86888",
+      "createdAt": 1785776773523
+    },
+    "e325ae91723322cd6041111ab1b0b78f": {
+      "id": "e325ae91723322cd6041111ab1b0b78f",
+      "displayName": "yhkor",
+      "pinHash": "498daee766ba47f1ffa662bf51b0a4e2bc83b0af91bac240ebc7bf27eab86888",
+      "createdAt": 1785773381638
+    },
+    "e8951a176323d378ad2af11d2e2cc865": {
+      "id": "e8951a176323d378ad2af11d2e2cc865",
+      "displayName": "DESKTOP-LFL4JM5",
+      "pinHash": "498daee766ba47f1ffa662bf51b0a4e2bc83b0af91bac240ebc7bf27eab86888",
+      "createdAt": 1785773622773
+    }
+  },
+  "devices": {
+    "20ee1a6a-3874-4703-9963-af7612b1a5e0": {
+      "id": "20ee1a6a-3874-4703-9963-af7612b1a5e0",
+      "userId": "e325ae91723322cd6041111ab1b0b78f",
+      "name": "yhkor",
+      "platform": "win32",
+      "lastSeen": 1785777507662
+    },
+    "691a5abe-8f4c-48f5-87d5-a999bd695260": {
+      "id": "691a5abe-8f4c-48f5-87d5-a999bd695260",
+      "userId": "e8951a176323d378ad2af11d2e2cc865",
+      "name": "DESKTOP-LFL4JM5",
+      "platform": "win32",
+      "lastSeen": 1785778374465
+    },
+    "71fa6bb4-e502-4a21-b916-43a02f049c4c": {
+      "id": "71fa6bb4-e502-4a21-b916-43a02f049c4c",
+      "userId": "e325ae91723322cd6041111ab1b0b78f",
+      "name": "yhkor",
+      "platform": "win32",
+      "lastSeen": 1785776850717
+    },
+    "diag-a": {
+      "id": "diag-a",
+      "userId": "d779c14ef5d2f70a604fb9dbbebff7c8",
+      "name": "a",
+      "platform": "win32",
+      "lastSeen": 1785776773523
+    },
+    "diag-check-1785777454726": {
+      "id": "diag-check-1785777454726",
+      "userId": "2526b9fac1e72185f990e4470494e685",
+      "name": "diag",
+      "platform": "win32",
+      "lastSeen": 1785777454727
+    },
+    "other-sim": {
+      "id": "other-sim",
+      "userId": "e325ae91723322cd6041111ab1b0b78f",
+      "name": "OTHER",
+      "platform": "win32",
+      "lastSeen": 1785778039390
+    },
+    "probe-1785776725175": {
+      "id": "probe-1785776725175",
+      "userId": "d30d6d7d88160ef83a89e36f85ad4b03",
+      "name": "probe",
+      "platform": "win32",
+      "lastSeen": 1785776725176
+    },
+    "watch": {
+      "id": "watch",
+      "userId": "ac0e202827cd7e390eab3257638f430c",
+      "name": "w",
+      "platform": "win32",
+      "lastSeen": 1785777513352
+    },
+    "watch2": {
+      "id": "watch2",
+      "userId": "cfd8c14e01befc38fd68c9dd00290af5",
+      "name": "w",
+      "platform": "win32",
+      "lastSeen": 1785778346269
+    }
+  },
+  "groups": {
+    "9e97f6a8b9bfbf912132c8e66a08bca2": {
+      "id": "9e97f6a8b9bfbf912132c8e66a08bca2",
+      "name": "test",
+      "memberUserIds": [
+        "e325ae91723322cd6041111ab1b0b78f"
+      ],
+      "createdBy": "e325ae91723322cd6041111ab1b0b78f",
+      "createdAt": 1785773647352
+    }
+  },
+  "nameIndex": {
+    "desktop-lfl4jm5": "e8951a176323d378ad2af11d2e2cc865",
+    "diagcheck": "2526b9fac1e72185f990e4470494e685",
+    "diaguser": "d779c14ef5d2f70a604fb9dbbebff7c8",
+    "probe": "d30d6d7d88160ef83a89e36f85ad4b03",
+    "watch": "ac0e202827cd7e390eab3257638f430c",
+    "watch2": "cfd8c14e01befc38fd68c9dd00290af5",
+    "yhkor": "e325ae91723322cd6041111ab1b0b78f"
+  }
+}
