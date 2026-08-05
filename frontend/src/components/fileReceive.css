@@ -1,0 +1,223 @@
+.file-receive {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 188px;
+  max-width: 260px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: rgba(28, 28, 30, 0.94);
+  border: 1px solid rgba(232, 163, 23, 0.35);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  animation: toast-in 240ms var(--ease);
+  z-index: 25;
+}
+
+.file-receive.compact {
+  max-width: none;
+  width: 100%;
+  box-shadow: none;
+  background: rgba(232, 163, 23, 0.1);
+  border-color: rgba(232, 163, 23, 0.28);
+}
+
+.file-receive-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.file-receive-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffd60a;
+}
+
+.file-receive-link {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.file-receive-name {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+  word-break: break-all;
+  line-height: 1.35;
+  cursor: grab;
+  padding: 6px 8px;
+  margin: 0 -4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(232, 163, 23, 0.35);
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.file-receive-name:active {
+  cursor: grabbing;
+  background: rgba(232, 163, 23, 0.12);
+}
+
+.file-receive-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.file-receive-actions button {
+  font-size: 11px;
+  padding: 5px 10px;
+}
+
+.file-receive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.file-receive-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.file-receive-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: grab;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 4px;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.file-receive-list-name:active {
+  cursor: grabbing;
+  background: rgba(232, 163, 23, 0.12);
+}
+
+.file-receive-list button {
+  padding: 0 6px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.file-receive-more {
+  color: var(--muted);
+}
+
+.receive-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.receive-history-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.receive-history-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.receive-history-peer {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.receive-history-time {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.receive-history-drag {
+  cursor: grab;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(232, 163, 23, 0.28);
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.receive-history-drag:active {
+  cursor: grabbing;
+  background: rgba(232, 163, 23, 0.12);
+}
+
+.receive-history-name {
+  font-size: 13px;
+  color: var(--text);
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.receive-history-open {
+  align-self: flex-start;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+.receive-history-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 20px 12px;
+  border: 1px dashed var(--hairline);
+  border-radius: var(--radius-md);
+}
+
+.receive-section-title {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

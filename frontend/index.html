@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LanPortal</title>
+    <title></title>
     <style>
       html, body {
         margin: 0;
         width: 100%;
         height: 100%;
-        background: transparent;
+        background: transparent !important;
         overflow: hidden;
       }
       #boot, #root {
@@ -18,26 +18,22 @@
         width: 100%;
         height: 100%;
       }
+      /* Boot pill stays fixed-size at the dock edge — never fills the window. */
       #boot {
-        display: grid;
-        place-items: center;
         z-index: 0;
         pointer-events: none;
       }
+      #boot .dot {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 26px;
+        height: 92px;
+        border-radius: 13px 0 0 13px;
+        background: linear-gradient(180deg, #7ae8ff 0%, #1a9e93 48%, #0a3d42 100%);
+      }
       #root {
         z-index: 1;
-      }
-      #boot .dot {
-        width: 22px;
-        height: 48px;
-        border-radius: 11px;
-        background: linear-gradient(165deg, #3aebda 0%, #1a9e93 42%, #0c4a46 100%);
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-        animation: pulse 1.2s ease-in-out infinite;
-      }
-      @keyframes pulse {
-        0%, 100% { transform: scale(1); opacity: 0.9; }
-        50% { transform: scale(1.04); opacity: 1; }
       }
     </style>
   </head>

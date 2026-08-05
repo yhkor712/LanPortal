@@ -1,116 +1,221 @@
 .ball-root {
   width: 100%;
   height: 100%;
-  display: grid;
   position: relative;
   overflow: hidden;
-  place-items: stretch;
-  --cap-thin: 36px;
-  --cap-long: 100px;
+  background: transparent !important;
+}
+
+/*
+ * Pill is ALWAYS fixed size — never width/height 100%.
+ * That was the flash: window grows (overlay/expand) or has-overlay drops
+ * while the window is still large, and the capsule stretched into a giant slab.
+ */
+.pill {
+  position: absolute;
+  bottom: 0;
+  width: var(--pill-w, 26px);
+  height: var(--pill-h, 92px);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  z-index: 10;
+  -webkit-app-region: no-drag;
+  user-select: none;
   background: transparent;
+  overflow: hidden;
+  transition: filter 160ms var(--ease);
 }
 
-/* Capsule anchored to docked edge; overlay content fills the rest */
-.ball-root.docked-right {
-  grid-template-columns: 1fr var(--cap-thin);
-  grid-template-rows: 1fr;
+.ball-root.docked-right .pill {
+  right: 0;
+  border-radius: calc(var(--pill-w, 26px) / 2) 0 0 calc(var(--pill-w, 26px) / 2);
 }
 
-.ball-root.docked-left {
-  grid-template-columns: var(--cap-thin) 1fr;
-  grid-template-rows: 1fr;
+.ball-root.docked-left .pill {
+  left: 0;
+  border-radius: 0 calc(var(--pill-w, 26px) / 2) calc(var(--pill-w, 26px) / 2) 0;
 }
 
-.ball-root.docked-right .capsule {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: end;
-  height: var(--cap-long);
-  width: 100%;
-  border-radius: 12px 0 0 12px;
+.ball-side {
+  display: none;
+  position: absolute;
+  bottom: 8px;
+  z-index: 20;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  align-items: stretch;
+  max-height: calc(100% - 16px);
+  overflow: hidden;
+  pointer-events: auto;
 }
 
-.ball-root.docked-left .capsule {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: end;
-  height: var(--cap-long);
-  width: 100%;
-  border-radius: 0 12px 12px 0;
+.ball-root.has-overlay .ball-side {
+  display: flex;
 }
 
-/* Idle (no overlay): root is capsule-sized — fill entire window */
-.ball-root:not(.has-overlay) {
-  display: block;
+.ball-root.docked-right.has-overlay .ball-side {
+  right: calc(var(--pill-w, 26px) + 8px);
+  left: 8px;
+  align-items: flex-end;
 }
 
-.ball-root:not(.has-overlay) .capsule {
-  width: 100%;
-  height: 100%;
+.ball-root.docked-left.has-overlay .ball-side {
+  left: calc(var(--pill-w, 26px) + 8px);
+  right: 8px;
+  align-items: flex-start;
 }
 
-.ball-root.docked-right:not(.has-overlay) .capsule {
-  border-radius: 12px 0 0 12px;
-}
-
-.ball-root.docked-left:not(.has-overlay) .capsule {
-  border-radius: 0 12px 12px 0;
-}
-
-.ball-root.docked-right .ball-picker,
-.ball-root.docked-right .toast,
-.ball-root.docked-right > div:has(.toast) {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: end;
-  justify-self: end;
-  margin: 8px;
-  max-width: calc(100% - 16px);
-}
-
-.ball-root.docked-left .ball-picker,
-.ball-root.docked-left .toast,
-.ball-root.docked-left > div:has(.toast) {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: end;
-  justify-self: start;
-  margin: 8px;
-  max-width: calc(100% - 16px);
-}
-
-.ball-root.file-over .capsule {
-  outline: 2px dashed rgba(61, 214, 198, 0.85);
+.ball-root.file-over .pill {
   filter: brightness(1.12);
+}
+
+.pill-core {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--brand, #64d2ff) 88%, white) 0%,
+    var(--brand-deep, #1a9e93) 48%,
+    #0a3d42 100%
+  );
+  opacity: var(--ui-opacity, 0.92);
+}
+
+.pill-core::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.1), transparent 62%);
+  pointer-events: none;
+}
+
+.ball-root.docked-left .pill-core::after {
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0.1), transparent 62%);
+}
+
+.pill-bar {
+  position: relative;
+  z-index: 2;
+  width: 3px;
+  height: 34%;
+  min-height: 14px;
+  max-height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  pointer-events: none;
+}
+
+.pill-plus {
+  position: relative;
+  z-index: 2;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.pill-plus::before,
+.pill-plus::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.pill-plus::before {
+  width: 12px;
+  height: 2px;
+}
+
+.pill-plus::after {
+  width: 2px;
+  height: 12px;
+}
+
+.pill.dragging {
+  cursor: grabbing;
+  filter: brightness(1.06);
+}
+
+.pill.disconnected .pill-core,
+.pill.error .pill-core {
+  background: linear-gradient(180deg, #8e8e93 0%, #48484a 55%, #1c1c1e 100%);
+}
+
+.pill.has-file .pill-core {
+  background: linear-gradient(180deg, #ffe08a 0%, #e8a317 50%, #9a4a0c 100%);
+  animation: pill-glow 2.2s ease-in-out infinite;
+}
+
+@keyframes pill-glow {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.12);
+  }
+}
+
+.pill-drop {
+  position: absolute;
+  z-index: 3;
+  width: 7px;
+  height: 7px;
+  left: 50%;
+  top: 12%;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8d6, #f0b429 60%, #c47a0a 100%);
+  box-shadow: 0 0 6px rgba(240, 180, 41, 0.7);
+  animation: pill-glow 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.pill.connected .pill-core {
+  box-shadow: inset 0 0 0 1.5px rgba(48, 209, 88, 0.45);
+}
+
+.pill.drop-ready .pill-core {
+  background: linear-gradient(180deg, #b8f7ff 0%, #64d2ff 50%, #0a84ff 100%);
 }
 
 .ball-picker {
   position: relative;
-  min-width: 160px;
+  min-width: 168px;
   max-width: 240px;
-  max-height: calc(100% - 16px);
+  max-height: 220px;
   display: flex;
   flex-direction: column;
-  background: rgba(16, 20, 26, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px;
-  padding: 10px;
+  background: rgba(28, 28, 30, 0.94);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 12px;
   z-index: 30;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
   overflow: hidden;
+  animation: toast-in 220ms var(--ease);
 }
 
 .ball-picker-title {
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--muted);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   flex-shrink: 0;
 }
 
 .ball-picker-file {
   font-size: 11px;
-  color: var(--text);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -122,7 +227,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 8px 0;
+  margin: 10px 0;
   overflow-y: auto;
   min-height: 0;
   flex: 1;
@@ -131,118 +236,31 @@
 .ball-picker-peer {
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
+  padding: 8px 10px;
   font-size: 12px;
+  border-radius: 10px;
+  background: var(--bg-fill);
+  color: var(--text);
+}
+
+.ball-picker-peer:hover:not(:disabled) {
+  background: var(--accent-soft);
 }
 
 .ball-picker-cancel {
   width: 100%;
   font-size: 11px;
-  padding: 4px;
+  padding: 6px;
   flex-shrink: 0;
 }
 
-.capsule {
-  background: linear-gradient(165deg, #3aebda 0%, #1a9e93 42%, #0c4a46 100%);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
-  display: grid;
-  place-items: center;
-  opacity: 0.96;
-  transition: filter 160ms ease, opacity 160ms ease, box-shadow 160ms ease, border-radius 160ms ease;
-  -webkit-app-region: no-drag;
-  cursor: grab;
-  position: relative;
-  z-index: 10;
-  isolation: isolate;
-}
-
-.capsule::before {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  pointer-events: none;
-}
-
-.capsule.dragging {
-  cursor: grabbing;
-  opacity: 1;
-  filter: brightness(1.08);
-  transition: none;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
-}
-
-.capsule:hover:not(.dragging) {
-  opacity: 1;
-  filter: brightness(1.06);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
-}
-
-.capsule.connected {
-  box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.38),
-    inset 0 0 0 1.5px rgba(125, 222, 160, 0.55);
-}
-
-.capsule.error,
-.capsule.disconnected {
-  background: linear-gradient(165deg, #6b7a88 0%, #3a4552 50%, #1e252e 100%);
-  box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.38),
-    inset 0 0 0 1.5px rgba(255, 107, 107, 0.4);
-}
-
-.capsule.has-file {
-  background: linear-gradient(165deg, #ffe08a 0%, #e8a317 45%, #9a4a0c 100%);
-  cursor: grab;
-  animation: capsule-pulse 1.6s ease-in-out infinite;
-  z-index: 40;
-}
-
-.capsule.has-file:active {
-  cursor: grabbing;
-}
-
-@keyframes capsule-pulse {
-  0%,
-  100% {
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38), 0 0 0 0 rgba(255, 200, 80, 0.35);
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
   }
-  50% {
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4), 0 0 0 5px rgba(255, 200, 80, 0);
+  to {
+    opacity: 1;
+    transform: none;
   }
-}
-
-.capsule-core {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  padding: 4px;
-}
-
-.capsule-bar {
-  width: 4px;
-  height: 36%;
-  min-height: 16px;
-  max-height: 32px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.25);
-}
-
-.file-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #1a1205;
-  writing-mode: horizontal-tb;
-}
-
-.ball-root.docked-left .file-label,
-.ball-root.docked-right .file-label {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  letter-spacing: 0.12em;
 }

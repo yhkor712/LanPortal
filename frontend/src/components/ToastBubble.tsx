@@ -1,3 +1,4 @@
+import { useDragOutRef } from '../utils/dragOut'
 import './toast.css'
 
 export type ToastKind = 'chat' | 'file' | 'info'
@@ -6,53 +7,69 @@ type Props = {
   text: string
   kind?: ToastKind
   filePath?: string
+  leaving?: boolean
   onCopy: () => void
   onClose: () => void
-  onShowItem?: () => void
-  onDragFile?: (e: { preventDefault: () => void }) => void
-  onClearFile?: () => void
+  onDragStart?: () => void
+  onDragEnd?: (ok: boolean) => void
+  onOpenPanel?: () => void
 }
 
 export default function ToastBubble({
   text,
   kind = 'chat',
   filePath,
+  leaving,
   onCopy,
   onClose,
-  onShowItem,
-  onDragFile,
-  onClearFile,
+  onDragStart,
+  onDragEnd,
+  onOpenPanel,
 }: Props) {
-  return (
-    <div className={`toast toast-${kind}`}>
-      <div className="toast-text">{text}</div>
-      {kind === 'file' && <div className="toast-hint">按住胶囊条或下方按钮，拖到桌面/文件夹</div>}
-      <div className="toast-actions">
-        {kind === 'chat' && <button onClick={onCopy}>复制</button>}
-        {kind === 'file' && onDragFile && (
-          <button
-            className="toast-drag"
-            onMouseDown={(e) => {
-              if (e.button !== 0) return
-              onDragFile(e)
-            }}
-          >
-            按住拖出
-          </button>
-        )}
-        {kind === 'file' && filePath && onShowItem && (
-          <button onClick={onShowItem}>打开位置</button>
-        )}
-        {kind === 'file' && onClearFile && (
-          <button className="ghost" onClick={onClearFile}>
-            清除
-          </button>
-        )}
-        {kind === 'info' && <button onClick={onClose}>知道了</button>}
-        <button className="ghost" onClick={onClose}>
-          关闭
+  const dragRef = useDragOutRef(filePath, {
+    onDragStart,
+    onDragEnd,
+  })
+  const leavingClass = leaving ? ' leaving' : ''
+
+  if (kind === 'chat') {
+    // Tap the bubble to copy (and dismiss); no extra buttons.
+    return (
+      <div className={`toast toast-chat chat-bubble${leavingClass}`} role="status">
+        <button type="button" className="chat-bubble-body" onClick={() => void onCopy()}>
+          <span className="chat-bubble-text">{text}</span>
         </button>
       </div>
+    )
+  }
+
+  if (kind === 'file') {
+    // Drag the name out to save · tap the card to open the panel · × to dismiss.
+    return (
+      <div className={`toast toast-file toast-file-card${leavingClass}`} role="status" onClick={onOpenPanel}>
+        <button
+          type="button"
+          className="toast-close"
+          aria-label="关闭"
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
+          ×
+        </button>
+        <div ref={dragRef} className="toast-file-name">
+          {text}
+        </div>
+        <div className="toast-file-tip">拖出保存 · 点开查看</div>
+      </div>
+    )
+  }
+
+  // Info: tap anywhere to dismiss.
+  return (
+    <div className={`toast toast-${kind}${leavingClass}`} role="status" onClick={onClose}>
+      <div className="toast-text">{text}</div>
     </div>
   )
 }

@@ -1,8 +1,27 @@
 .settings {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   overflow: auto;
+  padding-bottom: 4px;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+}
+
+.settings-group-title {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .settings label {
@@ -10,27 +29,32 @@
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-secondary);
+  letter-spacing: -0.01em;
 }
 
 .settings select {
   width: 100%;
   background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid transparent;
   color: var(--text);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
 }
 
 .settings .check {
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--text);
+  font-size: 13px;
+  padding: 2px 0;
 }
 
 .settings .check input {
-  width: auto;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
 }
 
 .settings .save-dir-row {
@@ -47,35 +71,23 @@
   white-space: nowrap;
 }
 
-.settings .update-block {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.settings .update-title {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .settings .update-version {
   margin: 0;
   font-size: 13px;
   color: var(--text);
+  letter-spacing: -0.01em;
 }
 
 .settings .update-msg {
   margin: 0;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-secondary);
   line-height: 1.4;
   white-space: pre-wrap;
 }
 
 .settings .update-progress {
-  height: 6px;
+  height: 4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
@@ -86,4 +98,16 @@
   border-radius: inherit;
   background: var(--accent);
   transition: width 120ms ease;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.settings-actions button:first-child {
+  flex: 1;
+  min-width: 120px;
 }

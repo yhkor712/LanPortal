@@ -9,7 +9,17 @@
   <body>
     <main class="wrap">
       <h1 class="brand">LanPortal</h1>
-      <p class="tagline">局域网文件与文字传输。下载最新客户端与服务端。</p>
+      <p class="tagline">局域网文件与文字传输。下载客户端 / 服务端，并按下方说明部署。</p>
+
+      <nav class="toc" aria-label="页面导航">
+        <a href="#app-panel">客户端</a>
+        <a href="#server-panel">服务端</a>
+        <a href="#guide-pi">树莓派</a>
+        <a href="#guide-linux">Linux</a>
+        <a href="#guide-win-mac">Windows / Mac</a>
+        <a href="#guide-client">客户端连接</a>
+        <a href="#guide-ports">端口</a>
+      </nav>
 
       <section class="panel" id="app-panel">
         <h2>客户端 App（Windows）</h2>
@@ -19,12 +29,117 @@
           <a class="btn btn-ghost is-disabled" id="btn-portable" href="#">便携版</a>
         </div>
         <p class="notes" id="app-notes" hidden></p>
+        <p class="hint">悬浮球客户端目前仅提供 Windows 版。Mac / Linux 桌面端尚未打包。</p>
       </section>
 
       <section class="panel" id="server-panel">
         <h2>服务端 Server</h2>
         <p class="meta" id="server-meta">加载中…</p>
         <div class="actions" id="server-actions"></div>
+        <div class="actions actions-extra" id="pi-bundle-row" hidden>
+          <a class="btn btn-accent is-disabled" id="btn-pi-bundle" href="#">树莓派一键包 (.tar.gz)</a>
+        </div>
+        <p class="hint">
+          Server 负责局域网中继（不落盘）。树莓派请优先用「一键包」；其它平台下载对应二进制后直接运行。
+        </p>
+      </section>
+
+      <section class="panel guide" id="guide-pi">
+        <h2>树莓派部署（推荐）</h2>
+        <p class="meta">需要 64 位系统：<code>uname -m</code> 显示 <code>aarch64</code> / <code>arm64</code>（Pi 4 / 5 常见）。</p>
+        <ol class="steps">
+          <li>
+            下载上方 <strong>树莓派一键包</strong>，或用命令（把 IP 换成这台下载机的局域网地址）：
+            <pre class="code" id="pi-wget">wget http://&lt;本机IP&gt;:8090/files/server/lanportal-server-VERSION-pi.tar.gz</pre>
+          </li>
+          <li>
+            解压并安装为开机自启服务：
+            <pre class="code">tar -xzf lanportal-server-*-pi.tar.gz
+cd lanportal-pi-*
+sudo bash install-pi-server.sh ./lanportal-server-*-linux-arm64</pre>
+          </li>
+          <li>
+            若只有二进制、没有 tar 包，也可在装好脚本后从本站拉取：
+            <pre class="code" id="pi-update-base">sudo UPDATE_BASE=http://&lt;本机IP&gt;:8090 bash install-pi-server.sh</pre>
+          </li>
+        </ol>
+        <p class="hint">
+          管理：<code>systemctl status lanportal-server</code> ·
+          日志：<code>journalctl -u lanportal-server -f</code>
+        </p>
+      </section>
+
+      <section class="panel guide" id="guide-linux">
+        <h2>通用 Linux / Ubuntu Server</h2>
+        <ol class="steps">
+          <li>确认架构：<code>uname -m</code>（<code>aarch64</code> 用 linux-arm64；<code>x86_64</code> 需自行交叉编译，当前发布未含 amd64）。</li>
+          <li>
+            下载对应 Server，授权并运行：
+            <pre class="code">chmod +x lanportal-server-*-linux-arm64
+./lanportal-server-*-linux-arm64</pre>
+          </li>
+          <li>
+            防火墙（若启用 ufw）：
+            <pre class="code">sudo ufw allow 8787/tcp
+sudo ufw allow 29765/udp</pre>
+          </li>
+        </ol>
+        <p class="hint">
+          可选环境变量：<code>LANPORTAL_HTTP_PORT</code>（默认 8787）、
+          <code>LANPORTAL_UDP_PORT</code>（29765）、
+          <code>LANPORTAL_TOKEN</code>（默认 lanportal）。
+        </p>
+      </section>
+
+      <section class="panel guide" id="guide-win-mac">
+        <h2>Windows / Mac 跑 Server</h2>
+        <ul class="bullets">
+          <li><strong>Windows</strong>：下载「Windows x64」后双击或在终端运行 exe。开发机也可用 <code>cd backend &amp;&amp; go run ./cmd/server</code>。</li>
+          <li><strong>Mac Apple Silicon</strong>：下载 darwin-arm64，<code>chmod +x</code> 后运行。</li>
+          <li><strong>Mac Intel</strong>：下载 darwin-amd64，同上。</li>
+        </ul>
+        <pre class="code">chmod +x lanportal-server-*
+./lanportal-server-*</pre>
+        <p class="hint">首次运行若被系统拦截：系统设置 → 隐私与安全性 → 仍要打开。</p>
+      </section>
+
+      <section class="panel guide" id="guide-client">
+        <h2>客户端如何连接</h2>
+        <ol class="steps">
+          <li>同一局域网内，客户端默认 UDP 自动发现 Server。</li>
+          <li>发现失败时：打开客户端 <strong>设置</strong> → 填入 Server 的 IP，端口 <code>8787</code>。</li>
+          <li>应用内更新：设置里配置更新地址为 <code id="update-base-hint">http://&lt;本机IP&gt;:8090</code>，然后检查更新。</li>
+        </ol>
+      </section>
+
+      <section class="panel guide" id="guide-ports">
+        <h2>端口一览</h2>
+        <table class="ports">
+          <thead>
+            <tr>
+              <th>端口</th>
+              <th>协议</th>
+              <th>用途</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>8787</code></td>
+              <td>TCP</td>
+              <td>WebSocket 信令 + 文件中继</td>
+            </tr>
+            <tr>
+              <td><code>29765</code></td>
+              <td>UDP</td>
+              <td>局域网自动发现</td>
+            </tr>
+            <tr>
+              <td><code>8090</code></td>
+              <td>TCP</td>
+              <td>本下载 / 更新页（可选）</td>
+            </tr>
+          </tbody>
+        </table>
       </section>
 
       <p class="status" id="status"></p>
@@ -42,6 +157,27 @@
         }
         el.href = href;
         el.classList.remove("is-disabled");
+      }
+
+      function pageHost() {
+        return location.protocol + "//" + location.host;
+      }
+
+      function fillHostHints(serverVersion, piBundle) {
+        const host = pageHost();
+        const ver = serverVersion || "VERSION";
+        const wget = document.getElementById("pi-wget");
+        const updateBase = document.getElementById("pi-update-base");
+        const updateHint = document.getElementById("update-base-hint");
+        if (piBundle) {
+          wget.textContent = "wget " + host + piBundle;
+        } else {
+          wget.textContent =
+            "wget " + host + "/files/server/lanportal-server-" + ver + "-pi.tar.gz";
+        }
+        updateBase.textContent =
+          "sudo UPDATE_BASE=" + host + " bash install-pi-server.sh";
+        updateHint.textContent = host;
       }
 
       function renderServerButtons(platforms) {
@@ -93,6 +229,18 @@
             : "暂无版本信息";
           renderServerButtons(server.platforms || {});
 
+          const piRow = document.getElementById("pi-bundle-row");
+          const piBtn = document.getElementById("btn-pi-bundle");
+          if (server.piBundle) {
+            piRow.hidden = false;
+            setLink(piBtn, server.piBundle);
+          } else {
+            piRow.hidden = true;
+            setLink(piBtn, null);
+          }
+
+          fillHostHints(server.version, server.piBundle);
+
           status.textContent = "";
           status.classList.remove("error");
         } catch (e) {
@@ -100,6 +248,7 @@
           status.classList.add("error");
           document.getElementById("app-meta").textContent = "—";
           document.getElementById("server-meta").textContent = "—";
+          fillHostHints("", null);
         }
       }
 

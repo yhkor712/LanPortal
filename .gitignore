@@ -15,3 +15,4 @@ downloader/.venv/
 downloader/__pycache__/
 **/__pycache__/
 *.pyc
+backend/data/

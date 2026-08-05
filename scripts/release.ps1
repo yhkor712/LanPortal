@@ -107,7 +107,7 @@ $ServerTargets = @(
   @{ GOOS = "windows"; GOARCH = "amd64"; Key = "windows-amd64"; Label = "Windows x64"; Ext = ".exe" }
   @{ GOOS = "darwin";  GOARCH = "arm64"; Key = "darwin-arm64";  Label = "macOS Apple Silicon"; Ext = "" }
   @{ GOOS = "darwin";  GOARCH = "amd64"; Key = "darwin-amd64";  Label = "macOS Intel"; Ext = "" }
-  @{ GOOS = "linux";   GOARCH = "arm64"; Key = "linux-arm64";   Label = "Ubuntu ARM64"; Ext = "" }
+  @{ GOOS = "linux";   GOARCH = "arm64"; Key = "linux-arm64";   Label = "Raspberry Pi / Linux ARM64"; Ext = "" }
 )
 
 Write-Host "==> Cross-building servers for $Version ..." -ForegroundColor Cyan
@@ -136,9 +136,21 @@ Remove-Item Env:GOOS -ErrorAction SilentlyContinue
 Remove-Item Env:GOARCH -ErrorAction SilentlyContinue
 Pop-Location
 
+# Raspberry Pi bundle: binary + systemd installer
+$packPi = Join-Path $PSScriptRoot "pack-pi-server.ps1"
+if (Test-Path $packPi) {
+  Write-Host "==> Packing Raspberry Pi installer bundle ..." -ForegroundColor Cyan
+  & $packPi -Version $Version
+}
+
 $plainWin = Join-Path $Root "release"
 New-Item -ItemType Directory -Force -Path $plainWin | Out-Null
-Copy-Item -Force (Join-Path $DestRoot $platforms["windows-amd64"].file) (Join-Path $plainWin "lanportal-server.exe")
+$plainServer = Join-Path $plainWin "lanportal-server.exe"
+try {
+  Copy-Item -Force (Join-Path $DestRoot $platforms["windows-amd64"].file) $plainServer
+} catch {
+  Write-Host "==> Warning: could not refresh $plainServer (in use). Continuing." -ForegroundColor Yellow
+}
 
 $setupName = "LanPortal-Setup-$Version.exe"
 $portableName = "LanPortal-Portable-$Version.exe"

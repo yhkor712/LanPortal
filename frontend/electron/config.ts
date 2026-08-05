@@ -4,10 +4,22 @@ import { app } from 'electron'
 import { defaultSaveDir } from './transfer'
 
 export type ReceivePolicy = 'confirm' | 'silent'
+export type UiAccent = 'teal' | 'blue' | 'mono'
+export type UiPillSize = 's' | 'm' | 'l'
 
 export type AppConfig = {
   deviceId: string
   displayName: string
+  /** Login name (person). Defaults to displayName. */
+  userName: string
+  /** Personal PIN to bind multiple devices to same user. */
+  userPin: string
+  /** Server-assigned user id (cached). */
+  userId: string
+  /** Friendly name for this device (PC / laptop). */
+  deviceName: string
+  /** Room PIN required to join the LAN server. */
+  roomPin: string
   discoverToken: string
   udpPort: number
   manualHost: string
@@ -16,16 +28,27 @@ export type AppConfig = {
   openAtLogin: boolean
   saveDir: string
   lastSendToDeviceId: string
-  /** Downloader service base URL for update checks, e.g. http://192.168.1.10:8090 */
   updateBaseUrl: string
   ballX?: number
   ballY?: number
   ballDocked?: 'left' | 'right' | null
+  /** Auto-check updates shortly after launch */
+  autoCheckUpdate?: boolean
+  /** Launch NSIS with /S (no wizard) */
+  silentUpdate?: boolean
+  uiPillSize?: UiPillSize
+  uiOpacity?: number
+  uiAccent?: UiAccent
 }
 
 const defaults: AppConfig = {
   deviceId: '',
   displayName: '',
+  userName: '',
+  userPin: '0000',
+  userId: '',
+  deviceName: '',
+  roomPin: 'lanportal',
   discoverToken: 'lanportal',
   udpPort: 29765,
   manualHost: '',
@@ -35,6 +58,11 @@ const defaults: AppConfig = {
   saveDir: '',
   lastSendToDeviceId: '',
   updateBaseUrl: 'http://127.0.0.1:8090',
+  autoCheckUpdate: true,
+  silentUpdate: true,
+  uiPillSize: 'm',
+  uiOpacity: 0.92,
+  uiAccent: 'teal',
 }
 
 function configPath() {
@@ -46,6 +74,7 @@ export function getConfig(): AppConfig {
     const raw = fs.readFileSync(configPath(), 'utf8')
     const parsed = { ...defaults, ...JSON.parse(raw) }
     if (!parsed.saveDir) parsed.saveDir = defaultSaveDir()
+    if (typeof parsed.uiOpacity !== 'number') parsed.uiOpacity = defaults.uiOpacity
     return parsed
   } catch {
     return { ...defaults, saveDir: defaultSaveDir() }

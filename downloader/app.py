@@ -71,6 +71,10 @@ def latest_payload() -> dict:
     if not platforms and legacy_file:
         platforms["windows-amd64"] = {"label": "Windows x64", "file": legacy_file}
 
+    version = str(server_info.get("version") or "")
+    pi_rel = f"server/lanportal-server-{version}-pi.tar.gz" if version else ""
+    pi_bundle = file_url(pi_rel) if pi_rel and (RELEASES_DIR / pi_rel).is_file() else None
+
     return {
         "app": {
             "version": app_info.get("version", ""),
@@ -84,6 +88,7 @@ def latest_payload() -> dict:
             "file": legacy_file or (next(iter(platforms.values()))["file"] if platforms else None),
             "releasedAt": server_info.get("releasedAt", ""),
             "platforms": platforms,
+            "piBundle": pi_bundle,
         },
     }
 

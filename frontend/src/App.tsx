@@ -1,47 +1,156 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Ball, { type BallToast } from './components/Ball'
 import Chat from './components/Chat'
-import PeerList from './components/PeerList'
+import FileReceiveCard from './components/FileReceiveCard'
+import History from './components/History'
+import PeerList, { type Target } from './components/PeerList'
+import ReceiveHistory from './components/ReceiveHistory'
 import Settings from './components/Settings'
 import ToastBubble from './components/ToastBubble'
-import type { AppState, ChatMessage, Peer } from './state/store'
+import type { AppConfig, AppState, ChatMessage, ChatThread, HistoryItem, ReceivedFile } from './state/store'
 import { initialState } from './state/store'
-import { useDragOutRef } from './utils/dragOut'
 import './app.css'
+import './components/fileReceive.css'
 
-type Tab = 'chat' | 'send' | 'settings'
+type Tab = 'chat' | 'send' | 'receive' | 'history' | 'settings'
+
+const PILL_CSS: Record<'s' | 'm' | 'l', { w: number; h: number }> = {
+  s: { w: 22, h: 72 },
+  m: { w: 26, h: 92 },
+  l: { w: 30, h: 110 },
+}
+
+function applyUiTheme(cfg: Partial<AppConfig>) {
+  const root = document.documentElement
+  const opacity = typeof cfg.uiOpacity === 'number' ? cfg.uiOpacity : 0.92
+  root.style.setProperty('--ui-opacity', String(Math.min(1, Math.max(0.55, opacity))))
+  const pill = PILL_CSS[cfg.uiPillSize || 'm'] || PILL_CSS.m
+  root.style.setProperty('--pill-w', `${pill.w}px`)
+  root.style.setProperty('--pill-h', `${pill.h}px`)
+  const accent = cfg.uiAccent || 'teal'
+  if (accent === 'blue') {
+    root.style.setProperty('--brand', '#64d2ff')
+    root.style.setProperty('--brand-deep', '#0a84ff')
+    root.style.setProperty('--accent', '#0a84ff')
+  } else if (accent === 'mono') {
+    root.style.setProperty('--brand', '#d1d1d6')
+    root.style.setProperty('--brand-deep', '#636366')
+    root.style.setProperty('--accent', '#8e8e93')
+  } else {
+    root.style.setProperty('--brand', '#64d2ff')
+    root.style.setProperty('--brand-deep', '#1a9e93')
+    root.style.setProperty('--accent', '#0a84ff')
+  }
+}
+
+type DockSide = 'left' | 'right'
+
+/** Keep the notification stack short so it never overruns the capsule overlay. */
+const MAX_TOASTS = 4
+/** Each toast lingers this long before it starts leaving. */
+const TOAST_TTL = 5000
+/** Must match the .leaving exit animation duration in toast.css. */
+const TOAST_EXIT_MS = 220
 
 export default function App() {
   const [state, setState] = useState<AppState>(initialState)
   const [tab, setTab] = useState<Tab>('chat')
   const [expanded, setExpanded] = useState(false)
+  const [dockSide, setDockSide] = useState<DockSide>('right')
   const [droppedPaths, setDroppedPaths] = useState<string[]>([])
-  const [toast, setToast] = useState<BallToast | null>(null)
+  const [droppedPreview, setDroppedPreview] = useState<string[]>([])
+  const [toasts, setToasts] = useState<BallToast[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
-  const dragOutRef = useDragOutRef(state.receivedFile?.localPath)
+  const [dragLocked, setDragLocked] = useState(false)
+  const toastSeq = useRef(0)
+  const timersRef = useRef<Map<string, number>>(new Map())
+  const activePeerRef = useRef('')
 
-  const showToast = useCallback((next: Omit<BallToast, 'id'> & { id?: string }) => {
-    setToast({
-      id: next.id || `${Date.now()}`,
-      text: next.text,
-      kind: next.kind,
-      filePath: next.filePath,
+  // Newest toast is appended last → rendered at the bottom of the stack.
+  const pushToast = useCallback((next: Omit<BallToast, 'id'> & { id?: string }) => {
+    const id = next.id || `t${Date.now()}-${toastSeq.current++}`
+    setToasts((list) => {
+      const withoutDup = list.filter((t) => t.id !== id)
+      return [
+        ...withoutDup,
+        {
+          id,
+          text: next.text,
+          kind: next.kind,
+          filePath: next.filePath,
+          peerUserId: next.peerUserId,
+        },
+      ].slice(-MAX_TOASTS)
     })
+  }, [])
+
+  const selectChatThread = useCallback(async (peerUserId: string) => {
+    if (!peerUserId) return
+    activePeerRef.current = peerUserId
+    const [messages, threads] = await Promise.all([
+      window.lanportal.getChatMessages(peerUserId),
+      window.lanportal.markChatRead(peerUserId),
+    ])
+    setState((s) => ({
+      ...s,
+      activePeerUserId: peerUserId,
+      messages: messages as ChatMessage[],
+      chatThreads: threads as ChatThread[],
+    }))
+  }, [])
+
+  // Play the exit animation, then drop the toast (and its received-file, if any).
+  const dismissToast = useCallback((id: string) => {
+    const timer = timersRef.current.get(id)
+    if (timer) {
+      clearTimeout(timer)
+      timersRef.current.delete(id)
+    }
+    setToasts((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)))
+    window.setTimeout(() => {
+      setToasts((list) => list.filter((t) => t.id !== id))
+      // File toasts share their id with the received-file transferId.
+      setState((s) => ({ ...s, receivedFiles: s.receivedFiles.filter((f) => f.transferId !== id) }))
+    }, TOAST_EXIT_MS)
   }, [])
 
   useEffect(() => {
     void window.lanportal.getConfig().then((cfg) => {
-      setState((s) => ({
-        ...s,
-        config: cfg as AppState['config'],
-      }))
+      const config = cfg as AppState['config']
+      applyUiTheme(config)
+      setState((s) => ({ ...s, config }))
+      const side = (cfg as { ballDocked?: string }).ballDocked
+      if (side === 'left' || side === 'right') setDockSide(side)
     })
     void window.lanportal.getDevice().then((d) => {
-      setState((s) => ({ ...s, deviceId: d.deviceId, displayName: d.displayName }))
+      setState((s) => ({
+        ...s,
+        deviceId: d.deviceId,
+        displayName: d.displayName,
+        userId: (d as { userId?: string }).userId || '',
+      }))
+    })
+    void window.lanportal.getHistory().then((items) => {
+      setState((s) => ({ ...s, history: items as HistoryItem[] }))
+    })
+    void window.lanportal.listChatThreads().then((threads) => {
+      setState((s) => ({ ...s, chatThreads: threads as ChatThread[] }))
     })
 
     return window.lanportal.onEvent((raw) => {
       const evt = raw as Record<string, unknown>
+      if (evt.type === 'ball_settled' || evt.type === 'ball_dock_preview') {
+        const side = evt.docked === 'left' || evt.docked === 'right' ? evt.docked : null
+        if (side) setDockSide(side)
+      }
+      if (evt.type === 'window_focus') {
+        document.documentElement.classList.toggle('is-blurred', evt.focused === false)
+        return
+      }
+      if (evt.type === 'ui') {
+        // Heal sticky blur class when expanding/collapsing.
+        document.documentElement.classList.toggle('is-blurred', !document.hasFocus())
+      }
       switch (evt.type) {
         case 'connection':
           setState((s) => ({
@@ -54,97 +163,241 @@ export default function App() {
           }))
           break
         case 'presence':
-          setState((s) => ({ ...s, peers: (evt.peers as Peer[]) || [] }))
+          setState((s) => ({
+            ...s,
+            peers: (evt.peers as AppState['peers']) || [],
+            users: (evt.users as AppState['users']) || [],
+            groups: (evt.groups as AppState['groups']) || [],
+          }))
           break
-        case 'chat': {
-          const msg: ChatMessage = {
-            messageId: String(evt.messageId),
-            fromDeviceId: String(evt.fromDeviceId),
-            toDeviceId: String(evt.toDeviceId),
-            text: String(evt.text),
-            ts: Number(evt.ts),
-          }
+        case 'register_ok':
+          setState((s) => ({
+            ...s,
+            userId: String(evt.userId || s.userId),
+            displayName: String(evt.displayName || s.displayName),
+          }))
+          break
+        case 'chat_threads': {
+          setState((s) => ({ ...s, chatThreads: (evt.threads as ChatThread[]) || [] }))
+          break
+        }
+        case 'chat_message': {
+          const message = evt.message as ChatMessage
+          const threads = (evt.threads as ChatThread[]) || []
+          const viewing =
+            !!message && message.peerUserId === activePeerRef.current
           setState((s) => {
-            if (msg.fromDeviceId !== s.deviceId && msg.text.length <= 120) {
-              setToast({ id: msg.messageId, text: msg.text, kind: 'chat' })
+            if (!viewing) {
+              return { ...s, chatThreads: threads.length ? threads : s.chatThreads }
             }
-            return { ...s, messages: [...s.messages, msg].slice(-200) }
+            const exists = s.messages.some((m) => m.messageId === message.messageId)
+            const messages = exists
+              ? s.messages.map((m) => (m.messageId === message.messageId ? message : m))
+              : [...s.messages, message]
+            return { ...s, messages, chatThreads: threads.length ? threads : s.chatThreads }
+          })
+          if (viewing && message.direction === 'in') {
+            void window.lanportal.markChatRead(message.peerUserId).then((nextThreads) => {
+              setState((cur) => ({ ...cur, chatThreads: nextThreads as ChatThread[] }))
+            })
+          }
+          break
+        }
+        case 'chat': {
+          const text = String(evt.text || '')
+          const fromDeviceId = String(evt.fromDeviceId || '')
+          const messageId = String(evt.messageId || '')
+          const peerUserId = String(evt.peerUserId || '')
+          setState((s) => {
+            if (fromDeviceId !== s.deviceId && text.length <= 120) {
+              pushToast({ id: messageId, text, kind: 'chat', peerUserId })
+            }
+            return s
           })
           break
         }
+        case 'chat_fail': {
+          // status updates arrive via chat_message; toast briefly for offline send
+          if (String(evt.reason) === 'offline') {
+            pushToast({ text: '对方离线，消息未送达', kind: 'chat' })
+          }
+          break
+        }
+        case 'history':
+          setState((s) => ({ ...s, history: (evt.items as HistoryItem[]) || [] }))
+          break
         case 'ui':
           setExpanded(!!evt.expanded)
           break
         case 'files_dropped':
-        case 'ball_files_dropped':
-          setDroppedPaths((evt.paths as string[]) || [])
+        case 'ball_files_dropped': {
+          const roots = (evt.paths as string[]) || []
+          setDroppedPaths(roots)
+          void window.lanportal.expandPaths(roots).then(setDroppedPreview)
           setExpanded(true)
           setTab('send')
           break
+        }
         case 'received_file': {
-          const fileName = String(evt.fileName)
-          const localPath = String(evt.localPath)
+          const next: ReceivedFile = {
+            transferId: String(evt.transferId),
+            fileName: String(evt.fileName),
+            localPath: String(evt.localPath),
+          }
           setState((s) => ({
             ...s,
-            receivedFile: {
-              transferId: String(evt.transferId),
-              fileName,
-              localPath,
-            },
+            receivedFiles: [...s.receivedFiles.filter((f) => f.transferId !== next.transferId), next],
             lastError: undefined,
           }))
-          showToast({
-            id: `file-${evt.transferId}`,
-            text: `已收到：${fileName}`,
+          pushToast({
+            id: next.transferId,
+            text: next.fileName,
             kind: 'file',
-            filePath: localPath,
+            filePath: next.localPath,
           })
           break
         }
         case 'send_ok':
-          showToast({ text: `已发送 ${String(evt.count)} 个文件`, kind: 'info' })
+          pushToast({ text: `已发送 ${String(evt.count)} 个文件`, kind: 'info' })
           setState((s) => ({ ...s, lastError: undefined }))
           break
         case 'send_fail':
           setState((s) => ({ ...s, lastError: String(evt.reason) }))
-          showToast({ text: `发送失败：${String(evt.reason)}`, kind: 'info' })
+          pushToast({ text: `发送失败：${String(evt.reason)}`, kind: 'info' })
           break
         case 'transfer_fail':
           setState((s) => ({
             ...s,
-            lastError: `传输失败: ${String(evt.reason)}`,
+            lastError: evt.recoverable
+              ? `传输中断，正在尝试续传: ${String(evt.reason)}`
+              : `传输失败: ${String(evt.reason)}`,
           }))
-          showToast({ text: `传输失败：${String(evt.reason)}`, kind: 'info' })
+          pushToast({
+            text: evt.recoverable
+              ? `传输中断，正在续传…`
+              : `传输失败：${String(evt.reason)}`,
+            kind: 'info',
+          })
           break
         case 'transfer_progress':
-          if (evt.phase === 'fail') {
-            setState((s) => ({ ...s, lastError: `传输失败: ${String(evt.reason || '')}` }))
-          }
+          setState((s) => {
+            const transfers = [...s.transfers.filter((t) => t.transferId !== String(evt.transferId))]
+            if (evt.phase !== 'done') {
+              transfers.push({
+                transferId: String(evt.transferId),
+                phase: String(evt.phase || ''),
+                fileName: evt.fileName ? String(evt.fileName) : undefined,
+                bytesSent: Number(evt.bytesSent) || 0,
+                bytesTotal: Number(evt.bytesTotal) || 0,
+                reason: evt.reason ? String(evt.reason) : undefined,
+                recoverable: !!evt.recoverable,
+              })
+            }
+            const next = { ...s, transfers: transfers.slice(-20) }
+            if (evt.phase === 'fail') {
+              next.lastError = `传输失败: ${String(evt.reason || '')}`
+            }
+            if (evt.phase === 'resuming') {
+              next.lastError = undefined
+            }
+            return next
+          })
+          break
+        case 'group_ok':
+          pushToast({
+            text:
+              evt.action === 'create'
+                ? `已创建群组 ${String(evt.name || '')}（ID: ${String(evt.groupId)}）`
+                : evt.action === 'join'
+                  ? `已加入群组`
+                  : `群组操作完成`,
+            kind: 'info',
+          })
+          break
+        case 'group_fail':
+          pushToast({ text: `群组失败：${String(evt.reason)}`, kind: 'info' })
+          break
+        case 'update_available':
+          pushToast({
+            text: `发现新版本 ${String(evt.latestVersion)}，可在设置中一键静默更新`,
+            kind: 'info',
+          })
           break
       }
     })
-  }, [showToast])
+  }, [pushToast])
 
-  const overlayNeeded = !expanded && (!!toast || pickerOpen)
+  const overlayNeeded = !expanded && (toasts.length > 0 || pickerOpen)
 
+  // Grow overlay only after Ball paints with has-overlay; shrink only after
+  // has-overlay is gone — but pill is fixed-size either way, so flashes are gone.
   useEffect(() => {
     if (expanded) return
+    if (dragLocked) return
     void window.lanportal.setBallOverlay(overlayNeeded)
-  }, [overlayNeeded, expanded])
+  }, [overlayNeeded, expanded, dragLocked])
 
   const others = useMemo(
     () => state.peers.filter((p) => p.deviceId !== state.deviceId),
     [state.peers, state.deviceId],
   )
 
-  const [selectedPeer, setSelectedPeer] = useState<string>('')
+  const [selectedTarget, setSelectedTarget] = useState<Target | null>(null)
 
   useEffect(() => {
-    if (!selectedPeer && others[0]) setSelectedPeer(others[0].deviceId)
-  }, [others, selectedPeer])
+    if (selectedTarget) return
+    const mine = state.users
+      .find((u) => u.userId === state.userId)
+      ?.devices.find((d) => d.deviceId !== state.deviceId)
+    if (mine) {
+      setSelectedTarget({ kind: 'device', deviceId: mine.deviceId, label: mine.deviceName })
+      return
+    }
+    const other = state.users.find((u) => u.userId !== state.userId)
+    if (other) {
+      setSelectedTarget({ kind: 'user', userId: other.userId, label: other.displayName })
+      return
+    }
+    if (others[0]) {
+      setSelectedTarget({ kind: 'device', deviceId: others[0].deviceId, label: others[0].displayName })
+    }
+  }, [others, selectedTarget, state.users, state.userId, state.deviceId])
+
+  // Keep chat thread aligned with the selected peer (or restore last thread).
+  useEffect(() => {
+    if (state.activePeerUserId) return
+    if (selectedTarget?.kind === 'user') {
+      void selectChatThread(selectedTarget.userId)
+      return
+    }
+    if (selectedTarget?.kind === 'device') {
+      const peer = state.peers.find((p) => p.deviceId === selectedTarget.deviceId)
+      void selectChatThread(peer?.userId || selectedTarget.deviceId)
+      return
+    }
+    if (state.chatThreads[0]) {
+      void selectChatThread(state.chatThreads[0].peerUserId)
+    }
+  }, [
+    selectedTarget,
+    state.activePeerUserId,
+    state.chatThreads,
+    state.peers,
+    selectChatThread,
+  ])
 
   const onBallClick = async () => {
     await window.lanportal.toggleExpand()
+  }
+
+  const sendFilesToTarget = async (paths: string[], target: Target) => {
+    if (target.kind === 'device') {
+      await window.lanportal.sendFiles(target.deviceId, paths)
+    } else if (target.kind === 'user') {
+      await window.lanportal.sendFilesToUser(target.userId, paths)
+    } else {
+      await window.lanportal.sendFilesToGroup(target.groupId, paths)
+    }
   }
 
   const sendFiles = async (paths: string[], toDeviceId: string) => {
@@ -153,105 +406,226 @@ export default function App() {
 
   const onDropFiles = async (files: File[]) => {
     const local = window.lanportal.pathsFromDrop(files)
-    const paths = local.length ? await window.lanportal.expandPaths(local) : []
-    if (!paths.length) return
-    setDroppedPaths(paths)
+    if (!local.length) return
+    // Keep roots for folder-relative send; expand only for chip preview.
+    const expanded = await window.lanportal.expandPaths(local)
+    if (!expanded.length) return
+    setDroppedPaths(local)
+    setDroppedPreview(expanded)
     void window.lanportal.expand()
     setExpanded(true)
     setTab('send')
   }
 
-  const sendDropped = async (toDeviceId: string) => {
+  const sendDropped = async (target: Target) => {
     if (!droppedPaths.length) return
-    await sendFiles(droppedPaths, toDeviceId)
+    await sendFilesToTarget(droppedPaths, target)
     setDroppedPaths([])
+    setDroppedPreview([])
     setState((s) => ({ ...s, lastError: undefined }))
   }
 
-  const clearToast = useCallback(() => setToast(null), [])
+  const clearReceived = useCallback(() => setState((s) => ({ ...s, receivedFiles: [] })), [])
+  const clearReceivedOne = useCallback((transferId: string) => {
+    setState((s) => ({
+      ...s,
+      receivedFiles: s.receivedFiles.filter((f) => f.transferId !== transferId),
+    }))
+  }, [])
+
+  // Each toast auto-dismisses after TOAST_TTL. A native file drag pauses every
+  // timer so a card never disappears mid-drag; timers resume once the drag ends.
+  useEffect(() => {
+    const timers = timersRef.current
+    if (dragLocked) {
+      timers.forEach((h) => clearTimeout(h))
+      timers.clear()
+      return
+    }
+    for (const t of toasts) {
+      if (t.leaving || timers.has(t.id)) continue
+      const handle = window.setTimeout(() => {
+        timers.delete(t.id)
+        dismissToast(t.id)
+      }, TOAST_TTL)
+      timers.set(t.id, handle)
+    }
+    for (const id of Array.from(timers.keys())) {
+      if (!toasts.some((t) => t.id === id)) {
+        clearTimeout(timers.get(id)!)
+        timers.delete(id)
+      }
+    }
+  }, [toasts, dragLocked, dismissToast])
+
+  // Clear any pending timers on unmount.
+  useEffect(() => {
+    const timers = timersRef.current
+    return () => {
+      timers.forEach((h) => clearTimeout(h))
+      timers.clear()
+    }
+  }, [])
+
+  const incomingHistory = useMemo(
+    () => state.history.filter((h) => h.kind === 'transfer' && h.direction === 'in'),
+    [state.history],
+  )
 
   if (!expanded) {
     return (
       <Ball
         status={state.connection.status}
-        receivedFile={state.receivedFile}
-        toast={toast}
+        toasts={toasts}
         peers={state.peers}
         selfId={state.deviceId}
+        docked={dockSide}
         onClick={onBallClick}
         onSendFiles={sendFiles}
-        onClearToast={clearToast}
-        onClearReceivedFile={() => setState((s) => ({ ...s, receivedFile: null }))}
-        onNotify={(msg) => showToast({ text: msg, kind: 'info' })}
+        onCloseToast={dismissToast}
+        onNotify={(msg) => pushToast({ text: msg, kind: 'info' })}
         onPickerChange={setPickerOpen}
+        onDragLock={setDragLocked}
       />
     )
   }
 
+  const statusText =
+    state.connection.status === 'connected'
+      ? `已连接 ${state.connection.host || ''}`.trim()
+      : state.connection.status === 'connecting'
+        ? '连接中…'
+        : state.connection.message || '未连接'
+
   return (
     <div className="panel">
       <header className="panel-header">
-        <div>
-          <strong>LanPortal</strong>
+        <div className="brand-block">
           <div className="status-line">
-            {state.connection.status === 'connected'
-              ? `已连接 ${state.connection.host || ''}`
-              : state.connection.status === 'connecting'
-                ? '连接中…'
-                : state.connection.message || '未连接'}
+            <span className={`status-dot ${state.connection.status}`} aria-hidden />
+            <span>{statusText}</span>
           </div>
         </div>
-        <button className="ghost" onClick={() => void window.lanportal.collapse()}>
-          收起
+        <button
+          className="collapse-btn"
+          aria-label="收起"
+          onClick={() => void window.lanportal.collapse()}
+        >
+          −
         </button>
       </header>
 
-      <nav className="tabs">
-        <button className={tab === 'chat' ? 'active' : 'ghost'} onClick={() => setTab('chat')}>
-          聊天
-        </button>
-        <button className={tab === 'send' ? 'active' : 'ghost'} onClick={() => setTab('send')}>
-          发送
-        </button>
-        <button className={tab === 'settings' ? 'active' : 'ghost'} onClick={() => setTab('settings')}>
-          设置
-        </button>
+      <nav className="tabs tabs-5" role="tablist">
+        {(
+          [
+            ['chat', '聊天'],
+            ['send', '发送'],
+            ['receive', `接收${state.receivedFiles.length ? ' ●' : ''}`],
+            ['history', '历史'],
+            ['settings', '设置'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? 'active' : undefined}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
       </nav>
 
       {state.lastError && <div className="error-banner">{state.lastError}</div>}
-      {toast && toast.kind !== 'chat' && (
-        <div className="info-banner">{toast.text}</div>
-      )}
 
-      {toast && toast.kind === 'chat' && (
-        <ToastBubble
-          text={toast.text}
-          kind="chat"
-          onCopy={async () => {
-            await window.lanportal.writeClipboard(toast.text)
-            clearToast()
-          }}
-          onClose={clearToast}
-        />
-      )}
+      {toasts
+        .filter((t) => t.kind === 'info')
+        .map((t) => (
+          <div
+            key={t.id}
+            className={`info-banner${t.leaving ? ' leaving' : ''}`}
+            onClick={() => dismissToast(t.id)}
+          >
+            {t.text}
+          </div>
+        ))}
 
-      <div className="panel-body">
+      {toasts
+        .filter((t) => t.kind === 'chat')
+        .map((t) => (
+          <ToastBubble
+            key={t.id}
+            text={t.text}
+            kind="chat"
+            leaving={t.leaving}
+            onCopy={async () => {
+              if (t.peerUserId) {
+                setExpanded(true)
+                setTab('chat')
+                void window.lanportal.expand()
+                await selectChatThread(t.peerUserId)
+              } else {
+                await window.lanportal.writeClipboard(t.text)
+              }
+              dismissToast(t.id)
+            }}
+            onClose={() => dismissToast(t.id)}
+          />
+        ))}
+
+      <div className="panel-body" key={tab}>
         {tab === 'chat' && (
           <Chat
-            peers={others}
-            selectedPeer={selectedPeer}
-            onSelectPeer={setSelectedPeer}
+            peers={state.peers}
+            users={state.users}
+            groups={state.groups}
+            threads={state.chatThreads}
+            activePeerUserId={state.activePeerUserId}
+            onSelectThread={(peerUserId) => void selectChatThread(peerUserId)}
+            selected={selectedTarget}
+            onSelectPeer={setSelectedTarget}
             messages={state.messages}
             selfId={state.deviceId}
-            onSend={async (text) => {
-              if (!selectedPeer) return
-              await window.lanportal.sendChat(selectedPeer, text)
+            selfUserId={state.userId}
+            onSend={async (text, peerUserId) => {
+              await window.lanportal.sendChatToUser(peerUserId, text)
+            }}
+            onRetry={async (peerUserId, messageId) => {
+              await window.lanportal.retryChat(peerUserId, messageId)
             }}
           />
         )}
         {tab === 'send' && (
           <div className="send-pane">
-            <PeerList peers={others} selected={selectedPeer} onSelect={setSelectedPeer} />
+            <div className="pane-kicker">发送文件 / 文件夹</div>
+            <PeerList
+              peers={state.peers}
+              users={state.users}
+              groups={state.groups}
+              selfId={state.deviceId}
+              selfUserId={state.userId}
+              selected={selectedTarget}
+              onSelect={setSelectedTarget}
+            />
+            {state.transfers.length > 0 && (
+              <div className="transfer-progress-list">
+                {state.transfers.map((t) => {
+                  const pct =
+                    t.bytesTotal && t.bytesTotal > 0
+                      ? Math.min(100, Math.round(((t.bytesSent || 0) / t.bytesTotal) * 100))
+                      : 0
+                  return (
+                    <div key={t.transferId} className="transfer-progress-row">
+                      <span>
+                        {t.phase === 'resuming' ? '续传' : t.phase} {t.fileName || ''} {pct ? `${pct}%` : ''}
+                      </span>
+                      {t.reason ? <span className="transfer-progress-reason">{t.reason}</span> : null}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
             <div
               className="drop-zone"
               onDragOver={(e) => e.preventDefault()}
@@ -260,37 +634,87 @@ export default function App() {
                 void onDropFiles(Array.from(e.dataTransfer.files))
               }}
             >
-              {droppedPaths.length
-                ? droppedPaths.map((p) => <div key={p}>{p.split(/[/\\]/).pop()}</div>)
-                : '拖入任意文件到此处，或拖到悬浮条直接发送'}
-            </div>
-            <button disabled={!selectedPeer || !droppedPaths.length} onClick={() => void sendDropped(selectedPeer)}>
-              发送给选中用户
-            </button>
-            {state.receivedFile && (
-              <div className="received-card">
-                <div>已接收：{state.receivedFile.fileName}</div>
-                <div className="row">
-                  <div ref={dragOutRef} className="drag-out-btn" role="button" tabIndex={0}>
-                    按住拖出
-                  </div>
-                  <button className="ghost" onClick={() => void window.lanportal.showItem(state.receivedFile!.localPath)}>
-                    打开位置
-                  </button>
-                  <button className="ghost" onClick={() => setState((s) => ({ ...s, receivedFile: null }))}>
-                    清除
-                  </button>
+              {droppedPreview.length || droppedPaths.length ? (
+                <div className="file-chips">
+                  {(droppedPreview.length ? droppedPreview : droppedPaths).slice(0, 12).map((p) => (
+                    <span key={p} className="file-chip">
+                      {p.split(/[/\\]/).pop()}
+                    </span>
+                  ))}
+                  {(droppedPreview.length || droppedPaths.length) > 12 && (
+                    <span className="file-chip">
+                      +{(droppedPreview.length || droppedPaths.length) - 12}
+                    </span>
+                  )}
                 </div>
-              </div>
-            )}
+              ) : (
+                <>
+                  <div className="drop-icon" aria-hidden>
+                    ↑
+                  </div>
+                  <div className="drop-title">拖入文件或文件夹</div>
+                </>
+              )}
+            </div>
+            <button
+              className="send-action"
+              disabled={!selectedTarget || !droppedPaths.length}
+              onClick={() => selectedTarget && void sendDropped(selectedTarget)}
+            >
+              发送给 {selectedTarget?.label || '选中目标'}
+              {droppedPreview.length
+                ? `（${droppedPreview.length}）`
+                : droppedPaths.length
+                  ? `（${droppedPaths.length}）`
+                  : ''}
+            </button>
           </div>
+        )}
+        {tab === 'receive' && (
+          <div className="receive-pane">
+            <div className="pane-kicker">接收文件</div>
+            {state.receivedFiles.length > 0 && (
+              <FileReceiveCard
+                files={state.receivedFiles}
+                compact
+                dismissLabel="收起通知"
+                onShowItem={(p) => void window.lanportal.showItem(p)}
+                onClear={clearReceived}
+                onClearOne={clearReceivedOne}
+                onDragStart={() => setDragLocked(true)}
+                onDragEnd={(ok) => {
+                  setDragLocked(false)
+                  if (ok) clearReceived()
+                }}
+              />
+            )}
+            <div className="receive-section-title">接收记录</div>
+            <ReceiveHistory
+              items={incomingHistory}
+              onShowItem={(p) => void window.lanportal.showItem(p)}
+              emptyHint={state.receivedFiles.length ? '记录会保留在这里' : '暂无接收记录'}
+            />
+          </div>
+        )}
+        {tab === 'history' && (
+          <History
+            items={state.history}
+            onClear={() => {
+              void window.lanportal.clearHistory().then((items) => {
+                setState((s) => ({ ...s, history: items as HistoryItem[] }))
+              })
+            }}
+            onShowItem={(p) => void window.lanportal.showItem(p)}
+          />
         )}
         {tab === 'settings' && (
           <Settings
             config={state.config}
             onSave={async (patch) => {
               const next = await window.lanportal.saveConfig(patch)
-              setState((s) => ({ ...s, config: next as AppState['config'] }))
+              const config = next as AppState['config']
+              applyUiTheme(config)
+              setState((s) => ({ ...s, config }))
             }}
             onReconnect={() => void window.lanportal.reconnect()}
           />

@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -10,20 +11,44 @@ import (
 
 type PeerInfo struct {
 	DeviceID    string `json:"deviceId"`
+	DeviceName  string `json:"deviceName"`
 	DisplayName string `json:"displayName"`
+	UserID      string `json:"userId"`
 	Platform    string `json:"platform"`
 	LastSeen    int64  `json:"lastSeen"`
 }
 
+type DeviceInfo struct {
+	DeviceID   string `json:"deviceId"`
+	DeviceName string `json:"deviceName"`
+	Platform   string `json:"platform"`
+	LastSeen   int64  `json:"lastSeen"`
+}
+
+type UserPresence struct {
+	UserID      string       `json:"userId"`
+	DisplayName string       `json:"displayName"`
+	Devices     []DeviceInfo `json:"devices"`
+}
+
+type GroupInfo struct {
+	GroupID       string   `json:"groupId"`
+	Name          string   `json:"name"`
+	MemberUserIDs []string `json:"memberUserIds"`
+}
+
 type Client struct {
 	DeviceID    string
+	DeviceName  string
 	DisplayName string
+	UserID      string
 	Platform    string
 	LastSeen    time.Time
 	conn        *websocket.Conn
 	send        chan []byte
 	hub         *Hub
 	mu          sync.Mutex
+	sendOnce    sync.Once
 }
 
 func NewClient(h *Hub, conn *websocket.Conn) *Client {
@@ -36,19 +61,34 @@ func NewClient(h *Hub, conn *websocket.Conn) *Client {
 }
 
 func (c *Client) Info() PeerInfo {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return PeerInfo{
 		DeviceID:    c.DeviceID,
+		DeviceName:  c.DeviceName,
 		DisplayName: c.DisplayName,
+		UserID:      c.UserID,
 		Platform:    c.Platform,
 		LastSeen:    c.LastSeen.UnixMilli(),
 	}
 }
 
-func (c *Client) SendJSON(v any) error {
+func (c *Client) closeSend() {
+	c.sendOnce.Do(func() {
+		close(c.send)
+	})
+}
+
+func (c *Client) SendJSON(v any) (err error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if recover() != nil {
+			err = errors.New("send closed")
+		}
+	}()
 	select {
 	case c.send <- b:
 		return nil
@@ -61,6 +101,11 @@ func (c *Client) Touch() {
 	c.mu.Lock()
 	c.LastSeen = time.Now()
 	c.mu.Unlock()
+}
+
+func (c *Client) CloseConn() {
+	c.closeSend()
+	_ = c.conn.Close()
 }
 
 func (c *Client) WritePump() {
