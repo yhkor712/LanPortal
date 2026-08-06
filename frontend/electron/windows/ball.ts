@@ -142,6 +142,42 @@ export async function loadDevUrl(win: BrowserWindow, attempt = 0) {
 /** Current dock side while collapsed (for axis-constrained moves). */
 let currentDock: DockSide = 'right'
 let overlayActive = false
+let revealTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * Chromium can briefly paint its default (white) backing surface while a
+ * transparent window is resized on Windows. Keep the window transparent for
+ * the resize and reveal it only after the compositor has produced a frame at
+ * the new size. Native bounds animation makes the flash substantially easier
+ * to trigger, so topology changes are deliberately not animated.
+ */
+function setCompositedBounds(win: BrowserWindow, bounds: Electron.Rectangle) {
+  const current = win.getBounds()
+  if (
+    current.x === bounds.x &&
+    current.y === bounds.y &&
+    current.width === bounds.width &&
+    current.height === bounds.height
+  ) {
+    return
+  }
+
+  if (revealTimer) {
+    clearTimeout(revealTimer)
+    revealTimer = null
+  }
+
+  win.setOpacity(0)
+  win.setBounds(bounds, false)
+  win.webContents.invalidate()
+
+  revealTimer = setTimeout(() => {
+    revealTimer = null
+    if (win.isDestroyed()) return
+    win.webContents.invalidate()
+    win.setOpacity(1)
+  }, 34)
+}
 
 export function getCurrentDock(): DockSide {
   return currentDock
@@ -168,6 +204,7 @@ export function createBallWindow(preload: string, isDev: boolean): BrowserWindow
     skipTaskbar: true,
     hasShadow: false,
     show: false,
+    opacity: 0,
     webPreferences: {
       preload,
       contextIsolation: true,
@@ -182,6 +219,14 @@ export function createBallWindow(preload: string, isDev: boolean): BrowserWindow
   win.once('ready-to-show', () => {
     win.show()
     win.focus()
+  })
+
+  win.webContents.once('did-finish-load', () => {
+    // Avoid revealing Electron's unstyled initial document on slower starts.
+    win.webContents.invalidate()
+    setTimeout(() => {
+      if (!win.isDestroyed()) win.setOpacity(1)
+    }, 34)
   })
 
   const useBuilt =
@@ -236,7 +281,7 @@ export function settleBallPosition(win: BrowserWindow): SettleResult {
   currentDock = docked
   overlayActive = false
   win.setIgnoreMouseEvents(false)
-  win.setBounds({ x, y, width: size.width, height: size.height }, true)
+  setCompositedBounds(win, { x, y, width: size.width, height: size.height })
   return { x, y, docked, ...size }
 }
 
@@ -247,7 +292,7 @@ export function applyCapsuleBounds(win: BrowserWindow, x: number, y: number, doc
   currentDock = docked
   overlayActive = false
   win.setIgnoreMouseEvents(false)
-  win.setBounds({ ...pos, width: size.width, height: size.height }, true)
+  setCompositedBounds(win, { ...pos, width: size.width, height: size.height })
   return { ...pos, docked, ...size }
 }
 
@@ -266,7 +311,7 @@ export function setBallOverlay(win: BrowserWindow, active: boolean): SettleResul
     win.setIgnoreMouseEvents(false)
     const along = alongAxis(docked, bounds.x, bounds.y)
     const pos = dockPosition(docked, along, size, workArea)
-    win.setBounds({ ...pos, width: size.width, height: size.height }, true)
+    setCompositedBounds(win, { ...pos, width: size.width, height: size.height })
     return { ...pos, docked, ...size }
   }
 
@@ -286,7 +331,7 @@ export function setBallOverlay(win: BrowserWindow, active: boolean): SettleResul
 
   // Transparent padding should not steal clicks from apps underneath.
   win.setIgnoreMouseEvents(true, { forward: true })
-  win.setBounds({ x, y, width: ow, height: oh }, true)
+  setCompositedBounds(win, { x, y, width: ow, height: oh })
   return { x, y, docked, width: ow, height: oh }
 }
 
@@ -322,5 +367,5 @@ export function expandWindow(win: BrowserWindow) {
 
   x = clamp(x, workArea.x, workArea.x + workArea.width - EXPANDED_W)
   y = clamp(y, workArea.y, workArea.y + workArea.height - EXPANDED_H)
-  win.setBounds({ x, y, width: EXPANDED_W, height: EXPANDED_H }, true)
+  setCompositedBounds(win, { x, y, width: EXPANDED_W, height: EXPANDED_H })
 }

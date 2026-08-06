@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Ball, { type BallToast } from './components/Ball'
 import Chat from './components/Chat'
 import PeerList from './components/PeerList'
@@ -18,7 +18,12 @@ export default function App() {
   const [droppedPaths, setDroppedPaths] = useState<string[]>([])
   const [toast, setToast] = useState<BallToast | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const deviceIdRef = useRef(state.deviceId)
   const dragOutRef = useDragOutRef(state.receivedFile?.localPath)
+
+  useEffect(() => {
+    deviceIdRef.current = state.deviceId
+  }, [state.deviceId])
 
   const showToast = useCallback((next: Omit<BallToast, 'id'> & { id?: string }) => {
     setToast({
@@ -64,12 +69,10 @@ export default function App() {
             text: String(evt.text),
             ts: Number(evt.ts),
           }
-          setState((s) => {
-            if (msg.fromDeviceId !== s.deviceId && msg.text.length <= 120) {
-              setToast({ id: msg.messageId, text: msg.text, kind: 'chat' })
-            }
-            return { ...s, messages: [...s.messages, msg].slice(-200) }
-          })
+          if (msg.fromDeviceId !== deviceIdRef.current && msg.text.length <= 120) {
+            setToast({ id: msg.messageId, text: msg.text, kind: 'chat' })
+          }
+          setState((s) => ({ ...s, messages: [...s.messages, msg].slice(-200) }))
           break
         }
         case 'ui':
@@ -140,7 +143,9 @@ export default function App() {
   const [selectedPeer, setSelectedPeer] = useState<string>('')
 
   useEffect(() => {
-    if (!selectedPeer && others[0]) setSelectedPeer(others[0].deviceId)
+    if (!others.some((peer) => peer.deviceId === selectedPeer)) {
+      setSelectedPeer(others[0]?.deviceId || '')
+    }
   }, [others, selectedPeer])
 
   const onBallClick = async () => {
